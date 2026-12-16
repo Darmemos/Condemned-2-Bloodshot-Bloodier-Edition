@@ -1,4 +1,4 @@
-includes = ["xdk6534.toml", "native_input.toml", "native_menu.toml", "native_graphics.toml", "native_prompts.toml", "native_quit.toml", "native_cinematics.toml", "native_video_frames.toml", "native_camera.toml", "native_melee_trace.toml", "native_wall_melee.toml", "native_autoaim.toml", "native_antenna.toml", "native_tool_wheel.toml", "native_corpse_grab.toml", "native_thrown_weapon.toml", "native_dropped_weapon.toml", "native_gate.toml", "native_saves.toml", "native_emitter_sound.toml", "native_combat_music.toml"]
+includes = ["xdk6534.toml", "native_input.toml", "native_menu.toml", "native_graphics.toml", "native_prompts.toml", "native_quit.toml", "native_cinematics.toml", "native_video_frames.toml", "native_camera.toml", "native_melee_trace.toml", "native_wall_melee.toml", "native_autoaim.toml", "native_antenna.toml", "native_tool_wheel.toml", "native_corpse_grab.toml", "native_thrown_weapon.toml", "native_dropped_weapon.toml", "native_gate.toml", "native_saves.toml", "native_emitter_sound.toml", "native_combat_music.toml", "native_practice_sound.toml", "native_bandage.toml"]
 
 # Recompiler input for default.xex, written by xex_symbols
 

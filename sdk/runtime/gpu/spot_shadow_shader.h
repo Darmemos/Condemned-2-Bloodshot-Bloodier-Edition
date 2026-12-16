@@ -1,7 +1,7 @@
 #pragma once
 namespace gpu {
 inline constexpr const char* kSpotShadowProjection=R"(
-cbuffer SpotShadowParams : register(b4) {
+{
     float4 shadowProjection;
     float4 shadowLight;
     float4 shadowRange;
@@ -14,7 +14,6 @@ float4 SpotProject(float4 clipPosition) {
 }
 )";
 inline constexpr const char* kSpotShadowReceiver=R"(
-Texture2D<float> spotShadowDepth : register(t0, space2);
 float SpotVisibility(float4 projected) {
     if (!all(isfinite(projected)) || projected.w<=shadowLight.w || projected.w>=shadowRange.x) return 1;
     float2 uv=projected.xy/projected.w*float2(.5,-.5)+.5;

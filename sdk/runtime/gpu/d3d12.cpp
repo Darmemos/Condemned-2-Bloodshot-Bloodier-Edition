@@ -2752,9 +2752,7 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
         if(!BeginSpotMap(s.spot_shadow))return;
         if(s.spot_shadow.exclude)return;
     }
-    bool spot_receive=s.spot_shadow.phase==2&&s.spot_shadow.id==spot_id_&&spot_valid_&&spot_draws_;
-    static unsigned spot_reports=0;
-    if(s.spot_shadow.phase==2&&spot_reports++<8)LOGR("flashlight map GPU: receive=%d valid=%d casters=%u",spot_receive,spot_valid_,spot_draws_);
+    bool spot_receive = s.ps && s.spot_shadow.Receives(spot_id_, spot_valid_, spot_draws_);
     struct SpotResult { bool cast;bool& valid;bool complete=false;~SpotResult(){if(cast&&!complete)valid=false;} } spot_result{spot_cast,spot_valid_};
     if (!s.vs || !s.consts || !s.fetch || !a.count) return;
     // a cull of both faces draws nothing
@@ -2777,33 +2775,42 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
     ps_opt.alpha_test = Bits(s.Reg(kRbColorControl), 3, 1) && Bits(s.Reg(kRbColorControl), 0, 3) != 7;
     FlatFetches(s, s.vs->info, vs_opt.flat);
     if (s.ps) FlatFetches(s, s.ps->info, ps_opt.flat);
-    if (ext_ && ext_->ChangesTextures()) {
+    if (spot_cast && s.ps && ext_ && ext_->SupportsPortableDraws()) {
+        float unused[4]{};
+        ext_->PortableDraw(s, s.ps->code.data(), s.ps->code.size(), s.ps->info,
+            [&](const uint32_t* fetch, const xenos::TextureFetch& texture) -> uint8_t {
+                auto* loaded = FrameTexture(fetch, texture);
+                return loaded ? loaded->flags : 0;
+            }, ps_opt, unused);
+    } else if (ext_ && ext_->ChangesTextures()) {
         TexFlags(s, s.vs->info, ShaderStage::Vertex, vs_opt.tex_flags);
         if (s.ps) TexFlags(s, s.ps->info, ShaderStage::Pixel, ps_opt.tex_flags);
     }
     Variant* vs = EnsureVariant(s.vs, vs_opt);
     // no pixel shader: a depth only draw
     Variant* ps = s.ps ? EnsureVariant(s.ps, ps_opt) : nullptr;
-    if (!vs || (s.ps && !ps) || (!vs->info.fetches.empty() && !a.streams)) {
-        if(spot_receive){State native=s;native.spot_shadow={};Draw(native,a);}return;
-    }
+    // Keep the native stencil during asynchronous compilation. Retrying the
+    // variants here avoids calling extension BeginDraw/EndDraw twice.
+    auto native = [&] {
+        spot_receive = false;
+        vs_opt.spot_shadow = ps_opt.spot_shadow = 0;
+        vs = EnsureVariant(s.vs, vs_opt);
+        ps = EnsureVariant(s.ps, ps_opt);
+    };
+    if (spot_receive && (!vs || !ps)) native();
+    if (!vs || (s.ps && !ps) || (!vs->info.fetches.empty() && !a.streams)) return;
     if(spot_cast&&(vs->info.unknown||vs->info.memexport||(ps&&ps->info.writes_depth)))return;
     static const ShaderInfo kNoPixelShader;
     const ShaderInfo& ps_info = ps ? ps->info : kNoPixelShader;
     // the draw's vertices land in the chunk its vertex view covers
     RingRoom(kDrawUploads, 16);
-    Descriptors spot_view{};
     if(spot_receive) {
         static uint64_t captured_spot=0;
         if(cap_&&captured_spot!=s.spot_shadow.id){
             captured_spot=s.spot_shadow.id;
             CapSave(spot_depth_.Get(),spot_state_,DXGI_FORMAT_R32_FLOAT,1,true,kSpotShadowSize,kSpotShadowSize,1,"flashlight_depth");
         }
-        spot_view=AllocateDescriptors(1);
         Transition(spot_depth_.Get(),spot_state_,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        D3D12_SHADER_RESOURCE_VIEW_DESC view{};view.Format=DXGI_FORMAT_R32_FLOAT;
-        view.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;view.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;view.Texture2D.MipLevels=1;
-        dev_->CreateShaderResourceView(spot_depth_.Get(),&view,spot_view.cpu);
     }
     if (cap_ && ps && ps->key == cap_input_ps_ && !cap_inputs_saved_) {
         cap_inputs_saved_ = true;
@@ -2847,6 +2854,7 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
         if (!BindTargets(s, ps_info, k, bound)) return;
     }
     FillKeyStates(s, bound.scale, k);
+    const auto native_depth = k.depth_control;
     if(spot_cast) {
         k.color_mask=0;k.color_control=0;k.depth_control=0x46;k.stencil=0;
         k.su_mode=0;k.poly_offset[0]=k.poly_offset[1]=0;
@@ -2866,7 +2874,15 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
     // PA_SU_SC_MODE_CNTL multi_prim_ib_ena: strips restart at an all ones index
     if (strip && Bits(s.Reg(kPaSuScModeCntl), 21, 1)) k.strip_cut = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_0xFFFFFFFF;
     ID3D12PipelineState* pso = EnsurePipeline(k, *vs, ps);
-    if (!pso) {if(spot_receive){State native=s;native.spot_shadow={};Draw(native,a);}return;}
+    if (!pso && spot_receive) {
+        native();
+        if (!vs || !ps) return;
+        k.vs = vs->key;
+        k.ps = ps->key;
+        k.depth_control = k.ds_format ? native_depth : 0;
+        pso = EnsurePipeline(k, *vs, ps);
+    }
+    if (!pso) return;
     g_perf.draws++;
 
     DrawConstants c;
@@ -2878,7 +2894,16 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
     BindConstants(s, UploadStreams(a, vs->info, min, max), c, bound.rt, src_blend);
     if(spot_cast||spot_receive) {
         cl_->SetGraphicsRootConstantBufferView(kRootSpotParams,UploadConstants(s.spot_shadow.projection,48));
-        if(spot_receive)cl_->SetGraphicsRootDescriptorTable(kRootSpotDepth,spot_view.gpu);
+        if (spot_receive) {
+            auto spot_view = AllocateDescriptors(1);
+            D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+            view.Format = DXGI_FORMAT_R32_FLOAT;
+            view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            view.Texture2D.MipLevels = 1;
+            dev_->CreateShaderResourceView(spot_depth_.Get(), &view, spot_view.cpu);
+            cl_->SetGraphicsRootDescriptorTable(kRootSpotDepth, spot_view.gpu);
+        }
     }
     D3D12_VIEWPORT vp{0, 0, std::ceil(bound.w * bound.scale), std::ceil(bound.h * bound.scale), 0, 1};
     D3D12_RECT sc = HostRect(GuestScissor(s, bound.w, bound.h), bound.scale);
@@ -2895,6 +2920,8 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
     cl_->DrawIndexedInstanced(count, 1, 0, 0, 0);
     binds_.valid = true;
     if(spot_cast){++spot_draws_;spot_result.complete=true;Unbind();}
+    static unsigned spot_reports = 0;
+    if (spot_receive && spot_reports++ < 4) LOGR("flashlight map GPU: receive=1 valid=1 casters=%u", spot_draws_);
     if (cap_) {
         uint32_t rt = bound.rt ? bound.rt->surface.base : 0;
         uint32_t ds = bound.ds ? bound.ds->surface.base : 0;
@@ -2905,7 +2932,7 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
             uint32_t(bound.rt->fmt), bound.rt->samples, static_cast<unsigned long long>(bound.rt->key),
             c.ext[0], c.ext[1], c.ext[2], c.ext[3]);
         CapState(s);
-        std::fprintf(cap_, "     spotlight id %llu phase %u excluded %d receiver %d casters %u\n",static_cast<unsigned long long>(s.spot_shadow.id),s.spot_shadow.phase,s.spot_shadow.exclude,spot_receive,spot_draws_);
+        s.spot_shadow.Capture(cap_, spot_receive, spot_draws_);
         CapDrawState(s, c, k);
         CapShader(s.vs, vs_opt, k.vs);
         if (s.ps) CapShader(s.ps, ps_opt, k.ps);

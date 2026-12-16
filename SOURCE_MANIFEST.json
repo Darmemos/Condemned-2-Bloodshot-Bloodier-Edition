@@ -45,8 +45,8 @@
     {
       "category": "source",
       "path": "README.md",
-      "sha256": "db8db3c9db70caa217a9af8d1b328154f4e451cd392d5a00a26b006013f4bb98",
-      "size": 15878
+      "sha256": "898d87a324924bdbaa9decbf5b15e7fc2f57a76f90381bc3bf8ecaa35eb95e77",
+      "size": 16020
     },
     {
       "category": "source",
@@ -69,8 +69,8 @@
     {
       "category": "source",
       "path": "config/game.toml",
-      "sha256": "e1b72da881ca60222dd875ab469dde5c3568611f20b0fd5d03db55313e0432af",
-      "size": 1375
+      "sha256": "91d2254a523294ef0d4304f2726902124ebd85f810bb839fcd93eda2dbda37fe",
+      "size": 1428
     },
     {
       "category": "source",
@@ -83,6 +83,12 @@
       "path": "config/native_autoaim.toml",
       "sha256": "5edf950f945486d0948a4b53bfedcd04c8993da2e9d982c15e7491b470ae1082",
       "size": 842
+    },
+    {
+      "category": "source",
+      "path": "config/native_bandage.toml",
+      "sha256": "de8799fdc03f3be44a40c85cc43afde7689133bee5e017ea1d83fe30b08ee72f",
+      "size": 267
     },
     {
       "category": "source",
@@ -129,7 +135,7 @@
     {
       "category": "source",
       "path": "config/native_graphics.toml",
-      "sha256": "e6b544590b11501dd9f8c69428b3c6d7b0c6b5a28697f2103d60da0ca19d0daa",
+      "sha256": "2e7db225f992ecf3231405fa5d97721600e06c0691b9f569d88537cb467279d6",
       "size": 1498
     },
     {
@@ -149,6 +155,12 @@
       "path": "config/native_menu.toml",
       "sha256": "87fc16e64d0f337c7099ed17520598df3919af7a4a0bb72b386405d6b1a9f0b5",
       "size": 371
+    },
+    {
+      "category": "source",
+      "path": "config/native_practice_sound.toml",
+      "sha256": "ffd199602b72d5e3ba13f1a70aa934d80be73e436fb793b0b96e08673e5dd592",
+      "size": 274
     },
     {
       "category": "source",
@@ -225,8 +237,8 @@
     {
       "category": "source",
       "path": "docs/INSTALL.md",
-      "sha256": "67e2447450f545d0e874b1d6d949400092abceb9cae6ec16353e4ed7d01e6d67",
-      "size": 20578
+      "sha256": "2ca40db3359622d5184d47b8b01213e8eafbbffd80998373729f6c32a0d1f0bd",
+      "size": 21764
     },
     {
       "category": "source",
@@ -296,6 +308,12 @@
     },
     {
       "category": "source",
+      "path": "docs/RELEASE_NOTES_0.4.3.md",
+      "sha256": "7352c750fca9314b7f4b8f02818f530bce3cdd23d03a4579dc3d555de38dfda4",
+      "size": 5926
+    },
+    {
+      "category": "source",
       "path": "docs/RELEASE_NOTES_0.4.md",
       "sha256": "f139d877cbf3d1e2e5f8f35c79fce765f161bb3f1d444d0785d95eae4cc20e9b",
       "size": 3172
@@ -330,7 +348,7 @@
     {
       "category": "source",
       "path": "launcher/Launcher.cs",
-      "sha256": "c5e1425001969a5b084f4199504350f96f001d06340fcb6a4b19b4399cbcf48f",
+      "sha256": "4112074aa4a9e6b02ef728bd5e6b054ddd7a8cb5f7f1f46d34e8aba046bf27a9",
       "size": 51705
     },
     {
@@ -342,14 +360,14 @@
     {
       "category": "source",
       "path": "launcher/MainWindow.xaml",
-      "sha256": "09b439c7d5015629e02da9fce08030deb1a2d59e6375269df2fa1f64947047f5",
+      "sha256": "286da599d031e53424cd89d982fac6bb298eddb330cac68bc73a4c6abbc0ec74",
       "size": 16403
     },
     {
       "category": "source",
       "path": "launcher/README.md",
-      "sha256": "33b492a4720b900f75d4e48ffa0bf8547fceb31a849adeb7d3eb749eeae36158",
-      "size": 7628
+      "sha256": "9a6603b815547c0b7d263196ddd6bcf1ef3d28639d8813cf026bc221b65c6614",
+      "size": 8300
     },
     {
       "category": "source",
@@ -406,8 +424,8 @@
     {
       "category": "source",
       "path": "launcher/linux/README.md",
-      "sha256": "560269ec6b08e22c43bbcb5f00030ab15444eacf12c337e6184125afb7d4e4fd",
-      "size": 9100
+      "sha256": "9c30a578644830516508293307f7f37a6c65390e8b1add350262e53227334717",
+      "size": 9702
     },
     {
       "category": "source",
@@ -424,7 +442,7 @@
     {
       "category": "source",
       "path": "launcher/linux/launcher.py",
-      "sha256": "bb1b34a8bbfb18c6899419f5220da5a87dbe9553fd91b37aa7f8779171261e3b",
+      "sha256": "4a1ac63a0f41f55391d96f86cc8e639cd0bf536516bc291cfe039d566ebe256f",
       "size": 53460
     },
     {
@@ -472,7 +490,7 @@
     {
       "category": "source",
       "path": "launcher/release_updates.py",
-      "sha256": "eabd200e642ed8a2d926df8932f51fb1acb967d0054d2fb33c9eb8f4405c36b1",
+      "sha256": "6ec76269a82dce27793c1eaf1b431b82ece6215011f39f0aabc3098014f279b6",
       "size": 5020
     },
     {
@@ -490,8 +508,8 @@
     {
       "category": "source",
       "path": "linux/README.md",
-      "sha256": "e79ec559d2b40ed5508dc364ed83e2f43d4eda9c9d02ab1745206e309fa9e789",
-      "size": 11636
+      "sha256": "e5ab2dc7ccc8856d836615bc6173aef78a0bdeee619c09eee94850426ca4a73a",
+      "size": 12939
     },
     {
       "category": "source",
@@ -976,8 +994,8 @@
     {
       "category": "source",
       "path": "sdk/runtime/gpu/d3d11.cpp",
-      "sha256": "b2778a8d3522f25ac28b438b34fff9410384bf77f4cab610a18b5a09bd635123",
-      "size": 122899
+      "sha256": "d912fca526add9fc58d9b957473afa7077b3f17461ba404af8b7b5382680613b",
+      "size": 126924
     },
     {
       "category": "source",
@@ -988,8 +1006,8 @@
     {
       "category": "source",
       "path": "sdk/runtime/gpu/d3d12.cpp",
-      "sha256": "0fd73bcc00ae39faca3074c761466872b14804e0f418a55a1ef27adb103422c9",
-      "size": 204843
+      "sha256": "9fa279602acf557483ed206c3c37619ea587682ec7fd7eaa40f3e00658fc9949",
+      "size": 205686
     },
     {
       "category": "source",
@@ -1132,26 +1150,26 @@
     {
       "category": "source",
       "path": "sdk/runtime/gpu/shaders.cpp",
-      "sha256": "0a92cbf734412bc33f872c4a17f26c54447c33e7b516ec55882b6091cdcd7da5",
-      "size": 49755
+      "sha256": "06478c937d3527d64fde7f57f9ca5ca9b39827568508c2546deef65173c433ea",
+      "size": 48923
     },
     {
       "category": "source",
       "path": "sdk/runtime/gpu/shaders.h",
-      "sha256": "661cbc23a5c1515e93069ae27485e7395db20bfe03f6906d81cde866312d19ac",
-      "size": 5656
+      "sha256": "d9c1bbc0fcbf8f9631bdba452c5def98cc375aca2d8b2cf667af896cb5ee5da1",
+      "size": 5657
     },
     {
       "category": "source",
       "path": "sdk/runtime/gpu/spot_shadow.h",
-      "sha256": "4cf0dfd88337a9a5f2631dbe558c1ad9a1a6e6f438ba43b09071a3dbe233e305",
-      "size": 578
+      "sha256": "c8b8da9b9849cd535636876298c188be4791b8de550bf904fc00922b29489017",
+      "size": 1529
     },
     {
       "category": "source",
       "path": "sdk/runtime/gpu/spot_shadow_shader.h",
-      "sha256": "41a1c4a03e1d67ea2d274f1c4a7b69c4ea5f03e7d610125d178d98877313403c",
-      "size": 1996
+      "sha256": "30b599dec11c619ef3bf06cca3666f82ff22a30f31d40a9ab61ba5f701cc1885",
+      "size": 1899
     },
     {
       "category": "source",
@@ -1192,8 +1210,8 @@
     {
       "category": "source",
       "path": "sdk/runtime/gpu/vulkan.cpp",
-      "sha256": "31d93e9c0839e4327b85cd701d417e1b0c56deb5699647d5a2bccaf5a291b2db",
-      "size": 198260
+      "sha256": "0e66da2acf7f38f0bb3835252b8eadfbc3f6027fd6c36cd283a26c357019e884",
+      "size": 205397
     },
     {
       "category": "source",
@@ -1204,8 +1222,8 @@
     {
       "category": "source",
       "path": "sdk/runtime/gpu/vulkan_api.h",
-      "sha256": "aeba38cb101c8d3c068e69828453b7ad6e0348157dff2bb37ae900b1412f4850",
-      "size": 8294
+      "sha256": "9888db34da6dfa719b2697cfd0dddf06d2a6918793b02c4102678cf533a69c8d",
+      "size": 8333
     },
     {
       "category": "source",
@@ -1624,8 +1642,8 @@
     {
       "category": "source",
       "path": "src/common/afterimage_shader.cpp",
-      "sha256": "ed9b15acecb9d0efc4cfba141a477225c493a10323afef94b0d4442dd8d227f6",
-      "size": 15354
+      "sha256": "ec6e4c791c3e63463f27c57537ca040db82a2f2494ebaabea72c4a527c700064",
+      "size": 15833
     },
     {
       "category": "source",
@@ -1665,6 +1683,12 @@
     },
     {
       "category": "source",
+      "path": "src/common/arch02_block.h",
+      "sha256": "f2c6a7e49e053692d56b6a633d2678f45656b5729f88bdc9103014e4ca429a3e",
+      "size": 1306
+    },
+    {
+      "category": "source",
       "path": "src/common/cacao_constants.cpp",
       "sha256": "dfce6c23b59828280969d28dcfe649fadf62541762340c2fbdf5a43546e794de",
       "size": 121
@@ -1687,6 +1711,12 @@
       "provenance": "Normalized authored controller presentation artwork; resources/prompts/README.md",
       "sha256": "08f8b86a73a381a77514ed26a6bb3b09857dfc7538852da171ab9ea2ba805bdc",
       "size": 509077
+    },
+    {
+      "category": "source",
+      "path": "src/common/flashlight_cutout.h",
+      "sha256": "e0a5de86b80b8bb4ff42025ba7fcb0316335437b1aff2191580b9e8eb23ee63f",
+      "size": 1202
     },
     {
       "category": "source",
@@ -1992,6 +2022,12 @@
     },
     {
       "category": "source",
+      "path": "src/game/bandage_visibility.cpp",
+      "sha256": "8f06dcb54c32c802189e477cab9fa11f138c6c0f793ebc78a5ca49d64a721f2a",
+      "size": 3200
+    },
+    {
+      "category": "source",
       "path": "src/game/combat_music_hooks.cpp",
       "sha256": "42171772b754f5866d92168fc4cc9345ca31992e50202f19aa006a665bca4d1c",
       "size": 7058
@@ -2072,8 +2108,8 @@
     {
       "category": "source",
       "path": "src/game/flashlight_shadow_hooks.cpp",
-      "sha256": "b6289f48afd3bd2f962b3cffd289fe0387fbd22f1c0b8139836932d31e551096",
-      "size": 9104
+      "sha256": "b107d3120da6b924f38ec5d8cdcb7b9ed704980220ef43b52a9e72e46f0b5cad",
+      "size": 16396
     },
     {
       "category": "source",
@@ -2225,6 +2261,18 @@
       "path": "src/game/options_bridge.h",
       "sha256": "2fbc267eaba095d0f349aa4640a83cbe093b0557619e5dfb5f4ca0324548b20a",
       "size": 860
+    },
+    {
+      "category": "source",
+      "path": "src/game/practice_sound_hooks.cpp",
+      "sha256": "e8c66cf149511d7e4178761d57386b6c9557a1d168d5ba3e4daa2242feb783fc",
+      "size": 6310
+    },
+    {
+      "category": "source",
+      "path": "src/game/practice_sound_hooks.h",
+      "sha256": "0fed98755305977198d1265cb06fb647722fcc8c44f4386d1f06f43ec39bc85f",
+      "size": 157
     },
     {
       "category": "source",
@@ -3808,6 +3856,12 @@
     },
     {
       "category": "source",
+      "path": "tools/read_bandage_contract.py",
+      "sha256": "395beb095cf37fcb589b7ac977b88e72cd596d02037d24ac391ac148109d0f56",
+      "size": 5102
+    },
+    {
+      "category": "source",
       "path": "tools/read_default_bindings.py",
       "sha256": "d2396eac4fee5a67a968028ec35f191aa0ca0f96c9d774779de4e2f3e5f83029",
       "size": 4165
@@ -3893,8 +3947,8 @@
     {
       "category": "source",
       "path": "tools/shader_prep_assets.h",
-      "sha256": "be258bd47e5deec243ad2484790ec5336d2be252da7038579c475bed85867b97",
-      "size": 8523
+      "sha256": "4882c7f6ba3e42cfce41dc06e7c746469a7c51962f43e32617f9feed6898fec7",
+      "size": 7458
     },
     {
       "category": "source",
@@ -3949,6 +4003,12 @@
       "path": "tools/test_autoaim_hook.cpp",
       "sha256": "f28b6bc3c37958cc5f4283c056d2be9c165bb4136ef7605a8b3c48e1f4f5af4c",
       "size": 10251
+    },
+    {
+      "category": "source",
+      "path": "tools/test_bandage_visibility.cpp",
+      "sha256": "88a8c514948440773657e4aac0d3b68e4ac6331b48e89a0c5cd6434c9bb25450",
+      "size": 5360
     },
     {
       "category": "source",
@@ -4067,8 +4127,8 @@
     {
       "category": "source",
       "path": "tools/test_flashlight_shadows.cpp",
-      "sha256": "8bd2fe4baec0ebef554cbeea14c1dbb448a564152500ce7977e81306de1617e8",
-      "size": 8758
+      "sha256": "e697771effa82aa4fea4e38640d1a11a821e6f30d286480611fc4e05e91e393b",
+      "size": 16741
     },
     {
       "category": "source",
@@ -4306,6 +4366,12 @@
     },
     {
       "category": "source",
+      "path": "tools/test_practice_sound.cpp",
+      "sha256": "381ed6abdda74564864e7ae77a7cf8c6598193992b23891ab595e17c1a5c8ef2",
+      "size": 9462
+    },
+    {
+      "category": "source",
       "path": "tools/test_prepare_vkd3d_linux.py",
       "sha256": "0ed431105567495b87fd60de2f727a312edab59c06288ca34493391001ece2c0",
       "size": 1322
@@ -4439,8 +4505,8 @@
     {
       "category": "source",
       "path": "tools/test_shader_targets.cpp",
-      "sha256": "e521b9526d91080e59462e4dd01811c65704faa7b3eb056279f7f0804506dee2",
-      "size": 2949
+      "sha256": "9f8334529b9dc671637b5f971bc914272879b684830c1c712ac8a40b8e508ca6",
+      "size": 4549
     },
     {
       "category": "source",
@@ -4720,6 +4786,12 @@
     },
     {
       "category": "source",
+      "path": "tools/verify_bandage_visibility.cmd",
+      "sha256": "b6b48463a9918693d17c1bdfc4677b6266074ac043f21afe00c37d3a3541ed07",
+      "size": 734
+    },
+    {
+      "category": "source",
       "path": "tools/verify_bloom_scale.cmd",
       "sha256": "93e8a84cf64eb83cc388503314ebcf1ea8ae56ef1cec695490c002e386a0fa37",
       "size": 738
@@ -4978,6 +5050,12 @@
     },
     {
       "category": "source",
+      "path": "tools/verify_practice_sound.cmd",
+      "sha256": "96af4ec2e5465231280b2cf1b33de1c0319b65bfba0b29926485b29818b879c8",
+      "size": 1630
+    },
+    {
+      "category": "source",
       "path": "tools/verify_renderer_fences.cmd",
       "sha256": "a9bd5d633e1acf079ca0477d885cc6e5bf50bf239f552ac236bf36281c55edc2",
       "size": 649
@@ -5063,8 +5141,8 @@
     {
       "category": "source",
       "path": "tools/verify_shader_translation.cmd",
-      "sha256": "9deea17c21989d9e90038e05a9bd3ed7029e47f5e6cc9f9277140c13272f2874",
-      "size": 701
+      "sha256": "16ce295d5caa670c789929352f81e9899975442c2b0510d15ad2a685907af01d",
+      "size": 801
     },
     {
       "category": "source",

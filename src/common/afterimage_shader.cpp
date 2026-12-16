@@ -1,5 +1,6 @@
 #include "afterimage_shader.h"
 #include "ambient_occlusion.h"
+#include "flashlight_cutout.h"
 #include "hdr_scene.h"
 #include "gps_prompt_shader.h"
 #include "gpu/ext.h"
@@ -60,6 +61,12 @@ public:
     void PortableDraw(const gpu::State& s, const uint32_t* code, size_t dwords, const gpu::ShaderInfo& info,
                       const std::function<uint8_t(const uint32_t*, const xenos::TextureFetch&)>& decoded,
                       gpu::ShaderOptions& options, float* ext) override {
+        if (s.spot_shadow.phase == 1) {
+            const auto slot = s.spot_shadow.cutout_fetch;
+            if (s.fetch && slot >= 0 && slot < 32 && Fetch(s, slot).base)
+                condemned2::ApplyFlashlightCutout(slot, info, options);
+            return;
+        }
         if (!s.fetch || info.textures.size() != 1 || info.exports != 1 || info.writes_depth ||
             !condemned2::GpsPromptProgram(code, dwords)) return;
         uint32_t words[6];
@@ -78,6 +85,8 @@ public:
         return {};
     }
     std::string Fetched(uint32_t texture, uint8_t flags) const override {
+        // Native depth draws reject diffuse alpha below VS c255.x (96/255).
+        if (flags & condemned2::kFlashlightCutout) return "clip(ft.a - 96.0 / 255.0);";
         return flags & condemned2::kGpsPromptTexture ? condemned2::GpsPromptShader(texture) : std::string();
     }
     void Decoded(const xenos::TextureFetch& texture, uint32_t face, uint32_t level,

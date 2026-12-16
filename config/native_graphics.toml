@@ -8,22 +8,22 @@ NativeShadowCasterCollection = 0x82149B60
 NativeFlashlightGeometryReplay = 0x8213E6C8
 
 [[hook]]
-at = 0x8214AAEC
+at = 0x8214AAD4
 call = "SelectFlashlightMapLight"
 regs = ["r30"]
 
 [[hook]]
-at = 0x8214B524
+at = 0x8214B4DC
 call = "SelectFlashlightMapLight"
 regs = ["r30"]
 
 [[hook]]
-at = 0x8214BC30
+at = 0x8214BBE8
 call = "SelectFlashlightMapLight"
 regs = ["r30"]
 
 [[hook]]
-at = 0x8214DFB0
+at = 0x8214DF68
 call = "SelectFlashlightMapLight"
 regs = ["r30"]
 

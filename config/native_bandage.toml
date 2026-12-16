@@ -1,0 +1,5 @@
+# Condemned 2 TU0x201. Native HeadPieces/NeckPieces visibility, followed only
+# when hiding the head by native removal of its uniquely identified bandage.
+# Evidence: evidence/issue-17-20261215/bandage/native-contract.md.
+[symbols]
+BandageHeadVisibility = 0x8244E420

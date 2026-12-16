@@ -54,7 +54,7 @@ struct ShaderOptions {
     uint8_t tex_flags[32] = {};  // per ShaderInfo::textures entry, an extension's (Extension::Sampled)
     bool flat[32] = {};  // per ShaderInfo::textures entry: a 3D or stacked fetch whose texture is 2D, sampled as 2D
     bool motion = false;  // also the previous position and a motion vector into colour target kMotionTarget
-    uint8_t spot_shadow = 0; // D3D12 optional depth replay / light visibility replacement
+    uint8_t spot_shadow = 0; // 1 projects casters, 2 applies visibility to this light only
 };
 constexpr uint32_t kMotionTarget = 4;  // past the title's four
 

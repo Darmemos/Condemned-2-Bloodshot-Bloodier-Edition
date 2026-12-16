@@ -149,8 +149,9 @@ namespace gpu {
     X(vkCmdResolveImage)                \
     X(vkGetBufferDeviceAddress)
 
-// what some drivers lack, null then: HDR metadata, ray tracing's structures and transform feedback
+// Optional device commands are null on drivers without the corresponding extension.
 #define VK_OPTIONAL_DEVICE_FUNCTIONS(X)            \
+    X(vkCmdSetDepthBias2EXT)                       \
     X(vkSetHdrMetadataEXT)                         \
     X(vkCreateAccelerationStructureKHR)            \
     X(vkDestroyAccelerationStructureKHR)           \

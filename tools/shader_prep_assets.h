@@ -1,6 +1,6 @@
 #pragma once
 #include "gpu/shaders.h"
-#include "xex/lzx.h"
+#include "../src/common/arch02_block.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
@@ -33,26 +33,7 @@ inline std::vector<uint8_t> ReadFile(const std::filesystem::path& path) {
     std::ifstream f(path,std::ios::binary); Require(bool(f),"Could not open shader source");
     return Read(f,0,std::filesystem::file_size(path),std::filesystem::file_size(path));
 }
-// Arch02's XMem blocks contain one or two framed 32KiB LZX pieces.
-inline std::vector<uint8_t> XMem(std::span<const uint8_t> b, size_t expected) {
-    Require(expected && expected<=65536,"Invalid XMem output size");
-    std::vector<uint8_t> stream; size_t at=0,output=0;
-    while(at<b.size() && output<expected) {
-        Require(b.size()-at>=2,"Truncated XMem frame");
-        size_t out=32768,n;
-        if(b[at]==255) {
-            Require(b.size()-at>=5,"Truncated short XMem frame");
-            out=size_t(b[at+1])<<8|b[at+2]; n=size_t(b[at+3])<<8|b[at+4];at+=5;
-        } else {n=size_t(b[at])<<8|b[at+1];at+=2;}
-        Require(n && n<=b.size()-at && out && out<=expected-output,"Invalid XMem frame bounds");
-        stream.insert(stream.end(),b.begin()+at,b.begin()+at+n);at+=n;output+=out;
-    }
-    Require(output==expected && at==b.size(),"XMem frame size mismatch");
-    std::vector<uint8_t> result;
-    Require(xex::LzxDecompress(stream.data(),stream.size(),1u<<17,expected,result) && result.size()==expected,
-            "Could not decode original shader library");
-    return result;
-}
+using arch02::XMem;
 struct Library { std::string name; std::vector<uint8_t> bytes; };
 inline std::vector<Library> ReadArchive(const std::filesystem::path& path) {
     std::ifstream f(path,std::ios::binary);Require(bool(f),"Could not open original archive");

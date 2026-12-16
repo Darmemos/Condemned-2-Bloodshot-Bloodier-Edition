@@ -31,21 +31,38 @@ int main() {
     auto shaders=c2shader::Parse(c2shader::ReadFile("evidence/xdk-shader-verified/yeti.shaderlib"));
     Check(!shaders.empty(),"real game shader library loaded");
     size_t count=0;
+    bool checked_caster=false, checked_receiver=false;
     for(const auto& shader:shaders) {
+        const bool vertex=shader.stage==gpu::ShaderStage::Vertex;
         for(auto target:{ShaderTarget::Dxil,ShaderTarget::Dxbc,ShaderTarget::Spirv}) {
             gpu::ShaderInfo info; gpu::ShaderOptions options;
             options.vpos_reg=shader.vpos;
             options.alpha_test=shader.stage==gpu::ShaderStage::Pixel;
             auto source=gpu::TranslateShader(shader.stage,shader.code.data(),shader.code.size(),options,info,target);
-            const bool vertex=shader.stage==gpu::ShaderStage::Vertex;
             auto profile=target==ShaderTarget::Dxbc?(vertex?L"vs_5_0":L"ps_5_0"):(vertex?L"vs_6_0":L"ps_6_0");
             if(!gpu::CompileHlsl(source,profile,bytes,target)) {
                 std::fprintf(stderr,"shader %zu target %u failed\n",count,unsigned(target)); return 1;
             }
-
+            Check(source.find("SpotProject(")==std::string::npos,"native shaders do not depend on a map");
+            if(vertex ? checked_caster : checked_receiver) continue;
+            for(unsigned phase=vertex?1:2;phase<=2;++phase) {
+                options.spot_shadow=uint8_t(phase);
+                auto mapped=gpu::TranslateShader(shader.stage,shader.code.data(),shader.code.size(),options,info,target);
+                const char* params=target==ShaderTarget::Spirv?"register(b0, space3)":target==ShaderTarget::Dxbc?"register(b5)":"register(b4)";
+                Check(mapped.find(std::string("SpotShadowParams : ")+params)!=std::string::npos,"flashlight constants match backend");
+                Check((mapped.find("TEXCOORD16")!=std::string::npos)==(phase==2),"only receivers use a light interpolator");
+                if(!vertex) {
+                    const char* depth=target==ShaderTarget::Spirv?"register(t1, space3)":target==ShaderTarget::Dxbc?"register(t32)":"register(t0, space2)";
+                    Check(mapped.find(std::string("spotShadowDepth : ")+depth)!=std::string::npos,"flashlight depth matches backend");
+                    Check(mapped.find("oC[0].rgb *= SpotVisibility(i.shadow)")!=std::string::npos,"keep receiver alpha intact");
+                }
+                Check(gpu::CompileHlsl(mapped,profile,bytes,target),"compile flashlight variant");
+            }
         }
+        (vertex?checked_caster:checked_receiver)=true;
         ++count;
         if(count%100==0) { std::printf("Compiled %zu game shaders for all targets\n",count); std::fflush(stdout); }
     }
-    std::printf("PASS: %zu game shaders compiled for DXIL, DXBC and SPIR-V; cache isolation and recovery checked\n",count);
+    Check(checked_caster&&checked_receiver,"checked both flashlight stages");
+    std::printf("PASS: %zu game shaders and flashlight variants compiled for DXIL, DXBC and SPIR-V with cache isolation and recovery\n",count);
 }

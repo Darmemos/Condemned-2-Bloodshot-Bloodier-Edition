@@ -1058,16 +1058,27 @@ void CommitAlu() {
         if (!Dxbc() || info_.sampler_slots[i] == i)
             s += F("SamplerState s%u : register(%s);\n", i, Slot('s', i).c_str());
     }
+    if (opt_.spot_shadow == 2 || (opt_.spot_shadow == 1 && !Pixel())) {
+        s += F("cbuffer SpotShadowParams : register(%s)", Spirv() ? "b0, space3" : Dxbc() ? "b5" : "b4");
+        s += kSpotShadowProjection;
+    }
+    if (opt_.spot_shadow == 2 && Pixel()) {
+        s += F("Texture2D<float> spotShadowDepth : register(%s);\n",
+               Spirv() ? "t1, space3" : Dxbc() ? "t32" : "t0, space2");
+        s += kSpotShadowReceiver;
+    }
     return s;
 }
 
 std::string Translator::Entry() const {
+    const bool receiver = opt_.spot_shadow == 2;
+    const std::string varying = receiver ? "    float4 shadow : TEXCOORD16;\n" : "";
     if (!Pixel()) {
-        return R"(
+        std::string s = R"(
 struct VOut {
     float4 pos : SV_Position;
     float4 o[16] : TEXCOORD0;
-    float4 clip0 : SV_ClipDistance0;
+)" + varying + R"(    float4 clip0 : SV_ClipDistance0;
     float2 clip1 : SV_ClipDistance1;
 };
 
@@ -1083,13 +1094,21 @@ VOut main(uint id : SV_VertexID) {
     if (g_vtx_fmt & 1) pos.xy *= pos.w;
     if (g_vtx_fmt & 2) pos.z *= pos.w;
     VOut v;
-    v.clip0 = float4(dot(pos, g_clip[0]), dot(pos, g_clip[1]), dot(pos, g_clip[2]), dot(pos, g_clip[3]));
+)";
+        // Use console clip coordinates before the camera viewport and reversed depth.
+        if (opt_.spot_shadow == 1) {
+            s += "    v.pos = SpotProject(pos);\n    v.clip0 = 0;\n    v.clip1 = 0;\n";
+        } else {
+            if (receiver) s += "    v.shadow = SpotProject(pos);\n";
+            s += R"(    v.clip0 = float4(dot(pos, g_clip[0]), dot(pos, g_clip[1]), dot(pos, g_clip[2]), dot(pos, g_clip[3]));
     v.clip1 = float2(dot(pos, g_clip[4]), dot(pos, g_clip[5]));
     pos.xyz = pos.xyz * g_ndc_scale.xyz + g_ndc_offset.xyz * pos.w;
     // depth stored reversed
     pos.z = pos.w - pos.z;
     v.pos = pos;
-    v.o = o;
+)";
+        }
+        return s + R"(    v.o = o;
     return v;
 }
 )";
@@ -1098,7 +1117,7 @@ VOut main(uint id : SV_VertexID) {
 struct PIn {
     float4 pos : SV_Position;
     float4 v[16] : TEXCOORD0;
-    bool front : SV_IsFrontFace;
+)" + varying + R"(    bool front : SV_IsFrontFace;
 };
 
 struct POut {
@@ -1138,6 +1157,7 @@ POut main(PIn i) {
     if (!shown) discard;
 )";
     }
+    if (receiver) s += "    oC[0].rgb *= SpotVisibility(i.shadow);\n";
     s += "    POut o;\n";
     for (uint32_t i = 0; i < kColorTargets; i++) {
         if (info_.exports >> i & 1) s += F("    o.c%u = oC[%u];\n", i, i);
@@ -1163,34 +1183,8 @@ std::string Translator::Translate() {
 std::string TranslateShader(ShaderStage stage, const uint32_t* code, size_t dwords, const ShaderOptions& opt,
                             ShaderInfo& info, ShaderTarget target) {
     info = {};
-    if (!ValidShaderTarget(target)) return {};
+    if (!ValidShaderTarget(target) || opt.spot_shadow > 2) return {};
     auto source = Translator(stage, code, dwords, opt, info, target).Translate();
-    if (opt.spot_shadow) {
-        if (target != ShaderTarget::Dxil || opt.spot_shadow > 2) return {};
-        auto replace = [&](const char* from, const std::string& to) {
-            const auto at=source.find(from);
-            if(at==std::string::npos || source.find(from,at+1)!=std::string::npos)return false;
-            source.replace(at,std::char_traits<char>::length(from),to);return true;
-        };
-        source=std::string(kSpotShadowProjection)+source;
-        if(stage==ShaderStage::Vertex) {
-            if(opt.spot_shadow==1) {
-                if(!replace("    v.pos = pos;", "    v.pos = SpotProject(o_pos);\n    v.clip0=0; v.clip1=0;"))return {};
-                // Use the normalized console clip position, before host viewport/depth conversion.
-                if(!replace("    pos.xyz = pos.xyz * g_ndc_scale.xyz + g_ndc_offset.xyz * pos.w;",
-                            "    float4 shadowClip=pos;\n    pos.xyz = pos.xyz * g_ndc_scale.xyz + g_ndc_offset.xyz * pos.w;"))return {};
-                if(!replace("SpotProject(o_pos)","SpotProject(shadowClip)"))return {};
-            } else {
-                if(!replace("    float4 pos : SV_Position;","    float4 pos : SV_Position;\n    float4 shadow : TEXCOORD16;"))return {};
-                if(!replace("    pos.xyz = pos.xyz * g_ndc_scale.xyz + g_ndc_offset.xyz * pos.w;",
-                            "    v.shadow=SpotProject(pos);\n    pos.xyz = pos.xyz * g_ndc_scale.xyz + g_ndc_offset.xyz * pos.w;"))return {};
-            }
-        } else if(opt.spot_shadow==2) {
-            source.insert(std::char_traits<char>::length(kSpotShadowProjection),kSpotShadowReceiver);
-            if(!replace("    float4 pos : SV_Position;","    float4 pos : SV_Position;\n    float4 shadow : TEXCOORD16;"))return {};
-            if(!replace("    POut o;","    oC[0].rgb *= SpotVisibility(i.shadow);\n    POut o;"))return {};
-        }
-    }
     if (stage == ShaderStage::Pixel && g_shader_hooks &&
         !g_shader_hooks->TransformPixelSource(code, dwords, source)) return {};
     return source;

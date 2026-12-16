@@ -1,0 +1,10 @@
+# Both sound request paths have finished scanning the twelve native banks.
+[[hook]]
+at = 0x821DF954
+call = "ResolvePracticeSound2D"
+regs = ["r1", "r28", "r29", "r30", "r31"]
+
+[[hook]]
+at = 0x821E061C
+call = "ResolvePracticeSound3D"
+regs = ["r1", "r28", "r29", "r30", "r31"]

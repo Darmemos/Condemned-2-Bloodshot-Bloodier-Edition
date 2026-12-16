@@ -69,7 +69,8 @@ constexpr uint32_t kRedBlueSwizzle = 2 | 1 << 3 | 0 << 6 | 3 << 9;
 
 // constant buffer slots as the translated shaders read them: b0 the stage's floats, b1 flow, b2 draw, b3 vertex
 // fetch, b4 texture swizzles
-enum : uint32_t { kCbFloats, kCbFlow, kCbDraw, kCbFetch, kCbSwizzles, kCbCount };
+enum : uint32_t { kCbFloats, kCbFlow, kCbDraw, kCbFetch, kCbSwizzles, kCbSpot, kCbCount };
+constexpr uint32_t kSpotSrv = kPsTextures;  // t32, after the title's textures
 
 // a renderer's frame fence for anti latency, where the driver has Direct3D 11.3 fences
 class FenceWaiter final : public latency::FrameFence {
@@ -553,6 +554,7 @@ private:
         Target* ds = nullptr;
     };
     bool BindTargets(const State& s, const ShaderInfo& ps, StateKey& k, Bound& b);
+    bool BeginSpotMap(const SpotShadow& shadow);
     void FillKeyStates(const State& s, float scale, StateKey& k) const;
     bool UploadIndices(const DrawArgs& a, D3D_PRIMITIVE_TOPOLOGY& topo, uint32_t& count, uint32_t& min,
                        uint32_t& max);
@@ -633,6 +635,11 @@ private:
     Ring data_;    // indices and vertex bytes
     Ring consts_;  // constant buffers
     ComPtr<ID3D11ShaderResourceView> vertices_view_;  // the data ring, raw, at the vertex bytes' slot
+    ComPtr<ID3D11DepthStencilView> spot_dsv_;
+    ComPtr<ID3D11ShaderResourceView> spot_srv_;
+    uint64_t spot_id_ = 0, captured_spot_ = 0;
+    uint32_t spot_draws_ = 0;
+    bool spot_valid_ = false, spot_reported_ = false;
 
     std::unordered_map<uint64_t, Target> targets_;
     // a clear of a target's EDRAM range, held until the target is next drawn to, read or cleared
@@ -1937,12 +1944,47 @@ void D3D11Backend::BindConstants(const State& s, const DrawConstants& c) {
 // the draw state set since is set again by the next draw
 void D3D11Backend::Unbind() { binds_ = {}; }
 
+bool D3D11Backend::BeginSpotMap(const SpotShadow& shadow) {
+    if (spot_id_ == shadow.id) return spot_valid_;
+    spot_id_ = shadow.id;
+    spot_draws_ = 0;
+    spot_valid_ = false;
+    if (!spot_dsv_) {
+        D3D11_TEXTURE2D_DESC desc{kSpotShadowSize, kSpotShadowSize, 1, 1, DXGI_FORMAT_R32_TYPELESS, {1, 0},
+                                  D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE};
+        D3D11_DEPTH_STENCIL_VIEW_DESC dsv{DXGI_FORMAT_D32_FLOAT, D3D11_DSV_DIMENSION_TEXTURE2D};
+        D3D11_SHADER_RESOURCE_VIEW_DESC srv{DXGI_FORMAT_R32_FLOAT, D3D11_SRV_DIMENSION_TEXTURE2D};
+        srv.Texture2D.MipLevels = 1;
+        ComPtr<ID3D11Texture2D> tex;
+        ComPtr<ID3D11DepthStencilView> depth;
+        if (FAILED(dev_->CreateTexture2D(&desc, nullptr, &tex)) ||
+            FAILED(dev_->CreateDepthStencilView(tex.Get(), &dsv, &depth)) ||
+            FAILED(dev_->CreateShaderResourceView(tex.Get(), &srv, &spot_srv_))) return false;
+        spot_dsv_ = std::move(depth);
+    }
+    ctx_->ClearDepthStencilView(spot_dsv_.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+    spot_valid_ = true;
+    return true;
+}
+
 void D3D11Backend::Draw(const State& s, const DrawArgs& a) {
+    const SpotShadow& shadow = s.spot_shadow;
+    const bool cast = shadow.id && shadow.phase == 1;
+    if (cast && (!BeginSpotMap(shadow) || shadow.exclude)) return;
+    bool receive = s.ps && shadow.Receives(spot_id_, spot_valid_, spot_draws_);
+    // Any missed caster makes this map unusable. Keep the title's stencil until a complete replay.
+    struct SpotResult {
+        bool cast;
+        bool& valid;
+        bool complete = false;
+        ~SpotResult() { if (cast && !complete) valid = false; }
+    } spot_result{cast, spot_valid_};
     if (!s.vs || !s.consts || !s.fetch || !a.count) return;
     // a cull of both faces draws nothing
-    if (Bits(s.Reg(kPaSuScModeCntl), 0, 2) == 3) return;
-    struct EndScene { Extension* extension; ~EndScene(){if(extension)extension->EndDraw();} } end_scene{g_extension.get()};
-    if(g_extension) g_extension->BeginDraw(s,s.ps?s.ps->code.data():nullptr,s.ps?s.ps->code.size():0,s.ps?&s.ps->info:nullptr);
+    if (Bits(s.Reg(kPaSuScModeCntl), 0, 2) == 3) { spot_result.complete = true; return; }
+    Extension* extension = cast ? nullptr : g_extension.get();
+    struct EndScene { Extension* extension; ~EndScene(){if(extension)extension->EndDraw();} } end_scene{extension};
+    if(extension) extension->BeginDraw(s,s.ps?s.ps->code.data():nullptr,s.ps?s.ps->code.size():0,s.ps?&s.ps->info:nullptr);
     ShaderOptions vs_opt;
     std::copy(std::begin(s.link.export_map), std::end(s.link.export_map), vs_opt.export_map);
     ShaderOptions ps_opt;
@@ -1958,34 +2000,60 @@ void D3D11Backend::Draw(const State& s, const DrawArgs& a) {
                 return loaded ? loaded->decoded : 0;
             }, ps_opt, extension_constants);
     }
-    Variant* vs = EnsureVariant(s.vs, vs_opt);
-    // no pixel shader: a depth only draw
-    Variant* ps = s.ps ? EnsureVariant(s.ps, ps_opt) : nullptr;
-    if (!vs || (s.ps && !ps) || (!vs->info.fetches.empty() && !a.streams)) return;
-    ID3D11VertexShader* vso = VertexShader(*vs);
-    ID3D11PixelShader* pso = ps ? PixelShader(*ps) : nullptr;
-    if (!vso || (ps && !pso)) return;
+    Variant *vs, *ps;
+    ID3D11VertexShader* vso;
+    ID3D11PixelShader* pso;
+    for (;;) {
+        vs_opt.spot_shadow = cast ? 1 : receive ? 2 : 0;
+        ps_opt.spot_shadow = receive ? 2 : 0;
+        vs = EnsureVariant(s.vs, vs_opt);
+        ps = s.ps ? EnsureVariant(s.ps, ps_opt) : nullptr;
+        vso = vs ? VertexShader(*vs) : nullptr;
+        pso = ps ? PixelShader(*ps) : nullptr;
+        if (vso && (!s.ps || pso)) break;
+        if (!receive) return;
+        receive = false;  // retry both native stages while the receiver shaders compile
+    }
+    if (!vs->info.fetches.empty() && !a.streams) return;
+    if (cast && (vs->info.unknown || vs->info.memexport || (ps && ps->info.writes_depth))) return;
     static const ShaderInfo kNoPixelShader;
     const ShaderInfo& ps_info = ps ? ps->info : kNoPixelShader;
 
     StateKey k;
     Bound bound;
-    if (!BindTargets(s, ps_info, k, bound)) return;
-    if(g_extension) {
+    if (receive && cap_ && captured_spot_ != shadow.id) {
+        captured_spot_ = shadow.id;
+        CapSave(spot_srv_.Get(), 1, true, kSpotShadowSize, kSpotShadowSize, "flashlight_depth");
+    }
+    if (cast) {
+        bound.w = bound.h = kSpotShadowSize;
+        if (!binds_.valid || binds_.dsv != spot_dsv_.Get()) {
+            std::fill_n(binds_.rtv, 4, nullptr);
+            binds_.dsv = spot_dsv_.Get();
+            ctx_->OMSetRenderTargets(0, nullptr, binds_.dsv);
+        }
+    } else if (!BindTargets(s, ps_info, k, bound)) return;
+    if(extension) {
         gpu::Target rt=bound.rt?Describe(*bound.rt):gpu::Target{}, ds=bound.ds?Describe(*bound.ds):gpu::Target{};
-        if(g_extension->BoundScene(*this,s,bound.rt?&rt:nullptr,bound.ds?&ds:nullptr)) {
+        if(extension->BoundScene(*this,s,bound.rt?&rt:nullptr,bound.ds?&ds:nullptr)) {
             if(!BindTargets(s,ps_info,k,bound))return;
         }
         rt=bound.rt?Describe(*bound.rt):gpu::Target{};
-        g_extension->Constants(nullptr,extension_constants,bound.rt?&rt:nullptr,1);
+        extension->Constants(nullptr,extension_constants,bound.rt?&rt:nullptr,1);
     }
     // saving the last target drew passes over what this draw set
     if (cap_ && bound.rt && CapStep(bound.rt)) BindTargets(s, ps_info, k, bound);
-    FillKeyStates(s, bound.scale, k);
-    if (!bound.ds) k.depth_control = 0;
+    if (cast) {
+        k.depth_control = 0x46;  // depth write, LESS after ReversedCompare, no stencil or culling
+    } else {
+        FillKeyStates(s, bound.scale, k);
+        if (!bound.ds) k.depth_control = 0;
+        else if (receive) k.depth_control &= ~0x81u;
+    }
     // the draw's uploads fit before either ring starts over
     Reserve(data_, kDrawData);
     Reserve(consts_, kDrawConsts);
+    if (!data_.map || !consts_.map) { Unmap(); return; }
     if (a.fences != draw_fences_) {
         draw_fences_ = a.fences;
         upload_epoch_++;
@@ -2003,6 +2071,7 @@ void D3D11Backend::Draw(const State& s, const DrawArgs& a) {
     c.base_vertex = a.base_vertex;
     std::copy_n(extension_constants, 4, c.ext);
     BindConstants(s, c);
+    if (cast || receive) BindBuffer(3, kCbSpot, shadow.projection, 48);
     g_perf.draws++;
 
     float factor[4];
@@ -2015,22 +2084,35 @@ void D3D11Backend::Draw(const State& s, const DrawArgs& a) {
     bool ref_changed = Latch(binds_.stencil_ref, stencil_ref);
     if (Latch(binds_.depth, depth) || ref_changed) ctx_->OMSetDepthStencilState(depth, stencil_ref);
     ID3D11RasterizerState* raster = RasterState(k);
+    if (cast && (!blend || !depth || !raster)) { Unmap(); return; }
     if (Latch(binds_.raster, raster)) ctx_->RSSetState(raster);
     D3D11_VIEWPORT vp{0, 0, std::ceil(bound.w * bound.scale), std::ceil(bound.h * bound.scale), 0, 1};
-    RECT sc = HostRect(GuestScissor(s, bound.w, bound.h), bound.scale);
+    RECT sc = cast ? RECT{0, 0, kSpotShadowSize, kSpotShadowSize}
+                   : HostRect(GuestScissor(s, bound.w, bound.h), bound.scale);
     if (Latch(binds_.viewport, vp)) ctx_->RSSetViewports(1, &vp);
     if (Latch(binds_.scissor, sc)) ctx_->RSSetScissorRects(1, &sc);
     if (Latch(binds_.vs, vso)) ctx_->VSSetShader(vso, nullptr, 0);
     if (Latch(binds_.ps, pso)) ctx_->PSSetShader(pso, nullptr, 0);
     if (Latch(binds_.topology, topo)) ctx_->IASetPrimitiveTopology(topo);
     Unmap();
+    if (receive) ctx_->PSSetShaderResources(kSpotSrv, 1, spot_srv_.GetAddressOf());
     ctx_->DrawIndexed(count, 0, 0);
+    if (receive) {
+        ID3D11ShaderResourceView* none = nullptr;
+        ctx_->PSSetShaderResources(kSpotSrv, 1, &none);  // free the DSV for the next replay
+        if (!spot_reported_) {
+            LOGR("D3D11 flashlight map GPU: receive=1 valid=1 casters=%u", spot_draws_);
+            spot_reported_ = true;
+        }
+    }
+    if (cast) { ++spot_draws_; spot_result.complete = true; }
     binds_.valid = true;
     if (cap_) {
         uint32_t rt = bound.rt ? bound.rt->surface.base : 0;
         uint32_t ds = bound.ds ? bound.ds->surface.base : 0;
         std::fprintf(cap_, "%04u draw prim %u count %u into %ux%u rt %u ds %u vs %p ps %p\n", cap_i_++, a.prim,
                      count, bound.w, bound.h, rt, ds, static_cast<const void*>(vs), static_cast<const void*>(ps));
+        shadow.Capture(cap_, receive, spot_draws_);
         CapState(cap_, s);
         CapShader(s.vs, vs_opt, vs);
         if (s.ps) CapShader(s.ps, ps_opt, ps);

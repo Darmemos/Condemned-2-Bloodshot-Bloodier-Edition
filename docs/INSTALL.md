@@ -1,6 +1,6 @@
 # Installation and saves
 
-[Project home](../README.md) · [Controls](../CONTROLS.md) · [Release notes](RELEASE_NOTES_0.4.2.md)
+[Project home](../README.md) · [Controls](../CONTROLS.md) · [Release notes](RELEASE_NOTES_0.4.3.md)
 
 ## Windows requirements
 
@@ -64,15 +64,16 @@ The native Linux package keeps **Condemned2**, **hdd**, and **settings.toml** di
 <a id="upgrading-to-02"></a>
 <a id="upgrading-to-021"></a>
 <a id="upgrading-to-03"></a>
+<a id="upgrading-to-042"></a>
 
-## Upgrading to 0.4.2
+## Upgrading to 0.4.3
 
-**Use a manual package update for 0.4.2.** The updater shipped with public 0.4.1 stops with `Release manifest includes user content: recomplauncher.json` before replacing package files. The new file supports RecompLauncher; do not remove it or disable update validation. Follow the steps below to retain your installed game data, saves and settings.
+**Use a manual package update for locally supplied 0.4.3 packages.** Public 0.4.1 also requires these steps: its updater stops with `Release manifest includes user content: recomplauncher.json` before replacing package files. That file supports RecompLauncher; do not remove it or disable update validation. Follow the steps below to retain your installed game data, saves and settings.
 
-Earlier versions can use these same manual steps. Launchers distributed with **0.1 and 0.2 only link to downloads**. After this update, the current launcher supports [automatic installation of later compatible releases](#updates-from-the-launcher).
+Earlier versions can use these same manual steps. Launchers distributed with **0.1 and 0.2 only link to downloads**. A 0.4.2 or newer launcher supports [automatic installation of compatible releases](#updates-from-the-launcher) after they are published. It does not discover local build packages.
 
 1. Quit the game normally and close the launcher. Back up the complete save folder and settings file listed below.
-2. Download the **0.4.2 package for the same platform** as your installation. Open the archive's top-level folder and merge its **contents into your existing game folder**, replacing matching package files. The new launcher must replace the old launcher at the same path; do not nest the archive's versioned folder inside the installation. On Linux, extract on Linux and preserve executable permissions.
+2. Obtain the **0.4.3 package for the same platform** as your installation. Open the archive's top-level folder and merge its **contents into your existing game folder**, replacing matching package files. The new launcher must replace the old launcher at the same path; do not nest the archive's versioned folder inside the installation. On Linux, extract on Linux and preserve executable permissions.
 3. Leave **assets**, **launcher** installation state, saves, and settings in place. Do not mirror or delete the old folder. This preserves the managed game-data copy and its source metadata for both ISO and extracted-folder installations.
 4. Open the updated launcher and choose **Prepare game**. For a runtime update, setup verifies and reuses your installed game data in place, then rebuilds the shaders and game code. It does not extract or copy unchanged game data again, even if the original extracted folder is no longer available. Keep temporary space for the download, recovery copies, shaders and code. Missing or damaged installed files, or selecting different sources, require preparation from your supported ISO or complete extracted folder plus the matching title update.
 5. After successful preparation, setup removes superseded **installer-owned** game-data generations. Saves, settings, original sources, and unknown user files are preserved. There is no need to keep a second full installation folder. Launch the game and check your checkpoint before removing your save/settings backup.
@@ -80,7 +81,7 @@ Earlier versions can use these same manual steps. Launchers distributed with **0
 On Linux, this command strips the archive's versioned top folder while extracting into an existing installation. Replace the destination with your game folder, and run it only after closing the game and launcher:
 
 ```sh
-tar -xzf Condemned2-BloodierEdition-0.4.2-Linux-experimental.tar.gz --strip-components=1 -C "/path/to/existing/BloodierEdition"
+tar -xzf Condemned2-BloodierEdition-0.4.3-Linux-experimental.tar.gz --strip-components=1 -C "/path/to/existing/BloodierEdition"
 ```
 
 If replacement was interrupted or a package file is missing, close the game and launcher and extract the complete package contents over the same folder again. If preparation fails, resolve the reported error and use **Try again**; do not manually delete installation state or prepared data. Replacing package files is a manual operation and is not automatically rolled back. Cleanup deliberately leaves unknown files and folders untouched.
@@ -91,7 +92,7 @@ Existing brightness settings are retained. If upgrading from 0.1, the gamma corr
 
 ### Updates from the launcher
 
-These steps apply to later compatible releases after the manual 0.4.2 update above.
+These steps apply to compatible published releases using a 0.4.2 or newer launcher. Use the manual steps above for a locally supplied package or an installation still running public 0.4.1.
 
 1. Quit the game normally and back up your saves and settings.
 2. Choose **Check for updates**. Read the release notes through **View release** if needed.
@@ -132,11 +133,17 @@ The launcher does not activate a partially prepared installation. Existing saves
 
 For display changes, the in-game settings offer a **15-second confirmation timer** that reverts an unconfirmed mode. The launcher's **Reduce motion** option disables decorative animation.
 
+## Flashlight shadows
+
+Open **Options → Graphics → Quality → Flashlight shadows**, choose **On** and select **Apply**. The default is **Off**. Changes take effect without restarting.
+
+On Windows Direct3D 12, Direct3D 11 and Vulkan, the ordinary flashlight can cast shadows from loaded scenery and models even when they move outside your view. Your own first-person model stays out of the beam. Forensic lights keep their original behavior. Objects that have not loaded yet and effects without a mesh can still lack shadows. The Linux build also passed a 720p flashlight shadow check in Preston Hotel using Mesa 25.2.8 software Vulkan under WSL. Testing on Linux GPU hardware remains open.
+
 ## Ambient occlusion
 
 In **Options → Graphics → Quality → Ambient occlusion**, choose **Off**, **Low**, **Medium** or **High**, then **Apply**. The default is **Off**. Changes apply without restarting the game.
 
-This optional XeGTAO effect adds shading where surfaces meet and in corners. Higher settings use more GPU time. It uses the visible scene's depth, so it cannot account for every surface outside the screen and does not replace the game's original shadow system. Return to **Off** if you see artifacts or need more performance.
+This optional FidelityFX CACAO effect adds shading where surfaces meet and in corners. Higher settings use more GPU time. It uses the visible scene's depth, so it cannot account for every surface outside the screen and does not replace the game's original shadow system. Return to **Off** if you see artifacts or need more performance.
 
 ## Experimental HDR
 
@@ -178,7 +185,7 @@ Release packages contain no recorded logs, captures, crash dumps, or test output
 
 ## Experimental native Linux
 
-Download **Condemned2-BloodierEdition-0.4.2-Linux-experimental.tar.gz**. The package needs Linux x86-64-v2, glibc 2.35 or newer, a suitable system C++ runtime, a supported Vulkan driver, and an X11 or Wayland desktop. See the [full Linux requirements](../linux/README.md#portable-setup).
+Use **Condemned2-BloodierEdition-0.4.3-Linux-experimental.tar.gz**. The package needs Linux x86-64-v2, glibc 2.35 or newer, a suitable system C++ runtime, a supported Vulkan driver, and an X11 or Wayland desktop. See the [full Linux requirements](../linux/README.md#portable-setup).
 
 1. Extract the `.tar.gz` **on Linux** into a new, empty, writable folder on a native Linux filesystem such as ext4. Keep executable permissions and the complete folder structure. Do not install or run from WSL's Windows-mounted filesystem.
 2. Create an **assets** folder inside the extracted package if it is absent. Supply your supported ISO or [complete extracted disc folder](#using-an-extracted-disc-folder), plus the matching title update, through **assets** or the launcher's source choosers. Do not copy old prepared data or installation metadata.
@@ -195,4 +202,8 @@ The launcher bundles Python, GTK and the compilation tools; you do not need to i
 
 **Steam Deck:** perform these steps in Desktop Mode on the internal Linux filesystem or an ext4-formatted card. Add **BloodierEdition.sh** as a non-Steam shortcut, set the shortcut's working directory to the extracted folder, and leave forced Proton compatibility disabled. This native package does not require Wine or Proton. Steam Deck performance, controls, audio and suspend/resume remain unverified on hardware.
 
-This is a native Linux path, without Wine or Proton. Native Linux clean installation from an extracted disc folder and a manual update from public 0.4.1 passed preparation and integrity checks under WSL on a Linux filesystem. The current updater also passed isolated offline binary-replacement and cleanup checks. Those checks did not launch gameplay or exercise live release discovery and launcher restart. AO, HDR and Flashlight shadows default to Off. Physical-controller acceptance, HDR output on native Linux hardware, broad GPU and Steam Deck performance, audio, and suspend/resume testing remain outstanding. Follow the notes for the specific Linux package you download.
+The native Linux build runs without Wine or Proton. AO, HDR and Flashlight shadows default to Off. The packaged Linux build loaded the Preston Hotel rooftop under WSL with Mesa 23.2.1 and 25.2.8 software Vulkan. Movement, camera controls and the flashlight worked. On Mesa 25.2.8, switching **Graphics > Quality > Flashlight shadows** on and off at 720p changed the pipe shadow while the flashlight stayed on.
+
+Mesa 23.2.1 showed a translucent hand and an overly bright sleeve. We did not see this on Mesa 25.2.8. Earlier tests with different settings crashed or stalled. Hardware Vulkan, Linux audio and bandage fixes, physical controllers, HDR output and Steam Deck performance, audio and suspend/resume remain unverified.
+
+Earlier 0.4.2 checks covered a clean installation from an extracted disc folder, a manual upgrade from public 0.4.1 and an offline updater test. Live release discovery and launcher restart remain unverified.

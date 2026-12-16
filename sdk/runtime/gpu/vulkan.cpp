@@ -1003,6 +1003,7 @@ private:
         uint32_t samples = 1;
     };
     bool BindTargets(const State& s, const ShaderInfo& ps, Bound& b);
+    bool BeginSpotMap(const SpotShadow& shadow);
     void FillKeyStates(const State& s, float scale, StateKey& k) const;
     bool UploadIndices(const DrawArgs& a, VkPrimitiveTopology& topo, uint32_t& count, uint32_t& min, uint32_t& max);
     bool UploadDirectIndices(const DrawArgs& a, uint32_t& min, uint32_t& max);
@@ -1070,13 +1071,14 @@ private:
     bool wireframe_ = false;
     bool mirror_once_ = false;
     bool custom_border_ = false;
+    bool exact_depth_bias_ = false;
     bool precise_ = false;  // occlusion queries count samples, not just whether any passed
     bool robust_ = false;   // reads past a buffer's end read zero, as Direct3D's do
     VkDeviceSize ubo_align_ = 256;
     VkDeviceSize ssbo_align_ = 16;
     uint32_t max_size_ = 16384;
 
-    VkDescriptorSetLayout draw_layouts_[3] = {};  // the draw's constants, the vertex stage's, the pixel stage's
+    VkDescriptorSetLayout draw_layouts_[4] = {};  // draw constants, vertex textures, pixel textures, flashlight
     VkPipelineLayout draw_layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout pass_set_ = VK_NULL_HANDLE;  // pushed
     VkPipelineLayout pass_layout_ = VK_NULL_HANDLE;
@@ -1142,6 +1144,10 @@ private:
     uint32_t msaa_set_ = 0;  // app::Settings::msaa they came from
 
     std::unordered_map<uint64_t, Target> targets_;
+    Image spot_depth_;
+    uint64_t spot_id_ = 0;
+    uint32_t spot_draws_ = 0;
+    bool spot_valid_ = false;
     // a clear of a target's EDRAM range, held until the target is next drawn to, read or cleared
     struct SpanClear {
         uint32_t flags = 0;
@@ -1203,7 +1209,7 @@ private:
         uint32_t depth[4] = {};    // test, write, compare, stencil test
         uint32_t stencil_ops[2][4] = {};
         uint32_t raster[2] = {};  // cull mode, front face
-        float bias[3] = {};       // enable, constant, slope
+        float bias[4] = {};       // enable, constant, slope, exact fixed-depth units
         uint32_t topology[2] = {};  // topology, restart
         VkBuffer index_buffer = VK_NULL_HANDLE;
         VkDeviceSize index_offset = ~0ull;
@@ -1278,6 +1284,7 @@ VulkanBackend::~VulkanBackend() {
         DestroySwapImages();
         DropEffect();
         DestroyImage(hdr_ui_);
+        DestroyImage(spot_depth_);
         if (swapchain_) vkDestroySwapchainKHR(device_, swapchain_, nullptr);
         for (auto& [key, t] : targets_) DestroyImage(t.img);
         for (auto& [key, t] : textures_) DestroyImage(t.img);
@@ -1421,9 +1428,13 @@ bool VulkanBackend::CreateDevice() {
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT};
     VkPhysicalDeviceVulkan12Features has12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
     if (has_border) has12.pNext = &border;
+    VkPhysicalDeviceDepthBiasControlFeaturesEXT bias{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_BIAS_CONTROL_FEATURES_EXT,
+                                                    has12.pNext};
+    if (HasExtension(ext, VK_EXT_DEPTH_BIAS_CONTROL_EXTENSION_NAME)) has12.pNext = &bias;
     VkPhysicalDeviceFeatures2 has{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &has12};
     vkGetPhysicalDeviceFeatures2(physical_, &has);
     custom_border_ = has_border && border.customBorderColors && border.customBorderColorWithoutFormat;
+    exact_depth_bias_ = bias.depthBiasControl && bias.depthBiasExact;
     aniso_ = has.features.samplerAnisotropy;
     wireframe_ = has.features.fillModeNonSolid;
     precise_ = has.features.occlusionQueryPrecise;
@@ -1439,6 +1450,13 @@ bool VulkanBackend::CreateDevice() {
     VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     f13.dynamicRendering = f13.synchronization2 = VK_TRUE;
     if (custom_border_) f13.pNext = &want_border;
+    VkPhysicalDeviceDepthBiasControlFeaturesEXT want_bias{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_BIAS_CONTROL_FEATURES_EXT, f13.pNext};
+    if (exact_depth_bias_) {
+        names.push_back(VK_EXT_DEPTH_BIAS_CONTROL_EXTENSION_NAME);
+        want_bias.depthBiasControl = want_bias.depthBiasExact = VK_TRUE;
+        f13.pNext = &want_bias;
+    }
     VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f13};
     f12.timelineSemaphore = VK_TRUE;
     f12.samplerMirrorClampToEdge = mirror_once_;
@@ -1474,14 +1492,16 @@ bool VulkanBackend::CreateDevice() {
         return false;
     }
     device_ready_ = true;
+    exact_depth_bias_ = exact_depth_bias_ && vkCmdSetDepthBias2EXT;
+    LOGR("Vulkan: D24 depth bias uses %s units", exact_depth_bias_ ? "exact" : "driver-default");
     vkGetDeviceQueue(device_, family_, 0, &queue_);
     LOGR("Vulkan features: anisotropy %d, wireframe %d, mirror once %d, border colours %d, precise queries %d, "
          "robust buffers %d", aniso_, wireframe_, mirror_once_, custom_border_, precise_, robust_);
     return true;
 }
 
-// draws: set 0 the constant buffers by dynamic offset and the vertex bytes, sets 1 and 2 each stage's textures and
-// samplers; passes: one pushed set of their constants, views and samplers at the SPIR-V shifts
+// Draws bind sets 0-2 as usual and push the flashlight's b0 and t1 in space 3 only when used.
+// Fullscreen passes use a separate pipeline layout with their own single pushed set.
 bool VulkanBackend::CreateLayouts() {
     constexpr VkShaderStageFlags graphics = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     std::vector<VkDescriptorSetLayoutBinding> b;
@@ -1506,8 +1526,18 @@ bool VulkanBackend::CreateLayouts() {
         }
         if (!make(draw_layouts_[1 + stage])) return false;
     }
+    si.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    const auto& limits = props_.limits;
+    if (limits.maxPerStageDescriptorSampledImages > kPsTextures &&
+        limits.maxDescriptorSetSampledImages > kVsTextures + kPsTextures) {
+        b.clear();
+        b.push_back({0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, graphics, nullptr});
+        b.push_back({1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+        if (!make(draw_layouts_[3])) draw_layouts_[3] = VK_NULL_HANDLE;
+    }
+    if (!draw_layouts_[3]) LOGR("Vulkan: flashlight descriptors unavailable, keeping native lighting");
     VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-    li.setLayoutCount = 3;
+    li.setLayoutCount = draw_layouts_[3] ? 4 : 3;
     li.pSetLayouts = draw_layouts_;
     if (vkCreatePipelineLayout(device_, &li, nullptr, &draw_layout_) != VK_SUCCESS) return false;
     b.clear();
@@ -1520,7 +1550,6 @@ bool VulkanBackend::CreateLayouts() {
     for (uint32_t i = 0; i < kPassSamplers; i++) {
         b.push_back({kSpirvPassSampler + i, VK_DESCRIPTOR_TYPE_SAMPLER, 1, graphics, nullptr});
     }
-    si.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
     if (!make(pass_set_)) return false;
     li.setLayoutCount = 1;
     li.pSetLayouts = &pass_set_;
@@ -3460,7 +3489,7 @@ void VulkanBackend::SetDynamicState(const State& s, const StateKey& k, const Bou
     VkViewport vp{0, vh, vw, -vh, 0, 1};
     if (Latch(binds_.viewport, vp)) vkCmdSetViewport(cmd, 0, 1, &vp);
     RECT sr = HostRect(GuestScissor(s, b.w, b.h), b.scale);
-    VkRect2D sc = Rect2D(sr);
+    VkRect2D sc = s.spot_shadow.phase == 1 ? VkRect2D{{0, 0}, {b.w, b.h}} : Rect2D(sr);
     if (Latch(binds_.scissor, sc)) vkCmdSetScissor(cmd, 0, 1, &sc);
     float factor[4];
     for (uint32_t i = 0; i < 4; i++) factor[i] = s.RegF(kRbBlendRed + i);
@@ -3499,10 +3528,20 @@ void VulkanBackend::SetDynamicState(const State& s, const StateKey& k, const Bou
     bool biased = Bits(m, 11, 2);
     float constant = biased ? -k.poly_offset[1] * 16777216.0f : 0;
     float slope = biased ? -k.poly_offset[0] : 0;
-    float bias[3] = {biased ? 1.0f : 0.0f, constant, slope};
+    // Core Vulkan may use two D24 steps per unit, saturating the first-person
+    // offset and letting overlapping surfaces all pass the equal-depth lighting draws.
+    bool exact = biased && exact_depth_bias_ && b.ds && b.ds->fmt == VK_FORMAT_D24_UNORM_S8_UINT;
+    float bias[4] = {biased ? 1.0f : 0.0f, constant, slope, exact ? 1.0f : 0.0f};
     if (Latch(binds_.bias, bias)) {
         vkCmdSetDepthBiasEnable(cmd, biased);
-        vkCmdSetDepthBias(cmd, bias[1], 0, bias[2]);
+        if (exact) {
+            VkDepthBiasRepresentationInfoEXT units{VK_STRUCTURE_TYPE_DEPTH_BIAS_REPRESENTATION_INFO_EXT, nullptr,
+                VK_DEPTH_BIAS_REPRESENTATION_LEAST_REPRESENTABLE_VALUE_FORMAT_EXT, VK_TRUE};
+            VkDepthBiasInfoEXT info{VK_STRUCTURE_TYPE_DEPTH_BIAS_INFO_EXT, &units, constant, 0, slope};
+            vkCmdSetDepthBias2EXT(cmd, &info);
+        } else {
+            vkCmdSetDepthBias(cmd, constant, 0, slope);
+        }
     }
     bool strip = topo == VK_PRIMITIVE_TOPOLOGY_LINE_STRIP || topo == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
     uint32_t topology[2] = {uint32_t(topo), uint32_t(strip)};
@@ -3524,12 +3563,46 @@ VkPrimitiveTopology TopologyClass(VkPrimitiveTopology t) {
     return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 }
 
+// Keep this depth image out of EDRAM. The queue orders its clear, caster writes,
+// receiver reads and the next light's clear through the usual image transitions.
+bool VulkanBackend::BeginSpotMap(const SpotShadow& shadow) {
+    if (spot_id_ == shadow.id) return spot_valid_;
+    spot_id_ = shadow.id;
+    spot_valid_ = false;
+    spot_draws_ = 0;
+    if (!draw_layouts_[3]) return false;
+    if (!spot_depth_.image) {
+        ImageDesc desc{VK_FORMAT_D32_SFLOAT_S8_UINT, kSpotShadowSize, kSpotShadowSize,
+                       kTargetUsage | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT};
+        if (!CreateImage(desc, spot_depth_)) return false;
+    }
+    Transition(spot_depth_, kCopyDest);
+    VkClearDepthStencilValue far_plane{1.0f, 0};
+    VkImageSubresourceRange all{spot_depth_.aspect, 0, 1, 0, 1};
+    vkCmdClearDepthStencilImage(Cmd(), spot_depth_.image, kCopyDest, &far_plane, 1, &all);
+    Transition(spot_depth_, kAttachment);
+    spot_valid_ = true;
+    return true;
+}
+
 void VulkanBackend::Draw(const State& s, const DrawArgs& a) {
+    const SpotShadow& shadow = s.spot_shadow;
+    const bool spot_cast = shadow.phase == 1;
+    if (spot_cast && (!shadow.id || !BeginSpotMap(shadow) || shadow.exclude)) return;
+    bool spot_receive = s.ps && shadow.Receives(spot_id_, spot_valid_, spot_draws_);
+    // An incomplete replay (including a shader still compiling) keeps the native stencil.
+    struct SpotResult {
+        bool cast;
+        bool& valid;
+        bool complete = false;
+        ~SpotResult() { if (cast && !complete) valid = false; }
+    } spot_result{spot_cast, spot_valid_};
     if (!s.vs || !s.consts || !s.fetch || !a.count) return;
     // a cull of both faces draws nothing
-    if (Bits(s.Reg(kPaSuScModeCntl), 0, 2) == 3) return;
-    struct EndScene { Extension* extension; ~EndScene(){if(extension)extension->EndDraw();} } end_scene{g_extension.get()};
-    if(g_extension) g_extension->BeginDraw(s,s.ps?s.ps->code.data():nullptr,s.ps?s.ps->code.size():0,s.ps?&s.ps->info:nullptr);
+    if (Bits(s.Reg(kPaSuScModeCntl), 0, 2) == 3) { spot_result.complete = true; return; }
+    auto* extension = spot_cast ? nullptr : g_extension.get();
+    struct EndScene { Extension* extension; ~EndScene(){if(extension)extension->EndDraw();} } end_scene{extension};
+    if(extension) extension->BeginDraw(s,s.ps?s.ps->code.data():nullptr,s.ps?s.ps->code.size():0,s.ps?&s.ps->info:nullptr);
     ShaderOptions vs_opt;
     std::copy(std::begin(s.link.export_map), std::end(s.link.export_map), vs_opt.export_map);
     ShaderOptions ps_opt;
@@ -3545,13 +3618,31 @@ void VulkanBackend::Draw(const State& s, const DrawArgs& a) {
                 return loaded ? loaded->decoded : 0;
             }, ps_opt, extension_constants);
     }
+    vs_opt.spot_shadow = spot_cast ? 1 : spot_receive ? 2 : 0;
+    ps_opt.spot_shadow = spot_receive ? 2 : 0;
     Variant* vs = EnsureVariant(s.vs, vs_opt);
     // no pixel shader: a depth only draw
     Variant* ps = s.ps ? EnsureVariant(s.ps, ps_opt) : nullptr;
+    auto native = [&] {
+        spot_receive = false;
+        vs_opt.spot_shadow = ps_opt.spot_shadow = 0;
+        vs = EnsureVariant(s.vs, vs_opt);
+        ps = EnsureVariant(s.ps, ps_opt);
+    };
+    if (spot_receive && (!vs || !ps)) native();
     if (!vs || (s.ps && !ps) || (!vs->info.fetches.empty() && !a.streams)) return;
+    if (spot_cast && (vs->info.unknown || vs->info.memexport || (ps && ps->info.writes_depth))) return;
     static const ShaderInfo kNoPixelShader;
     const ShaderInfo& ps_info = ps ? ps->info : kNoPixelShader;
 
+    if (spot_receive) {
+        Transition(spot_depth_, kReadOnly);
+        static uint64_t captured_spot = 0;
+        if (cap_ && captured_spot != shadow.id) {
+            captured_spot = shadow.id;
+            CapSave(spot_depth_, spot_depth_.view, 1, true, kSpotShadowSize, kSpotShadowSize, "flashlight_depth");
+        }
+    }
     // the draw's uploads fit before either chunk moves on
     ReserveData(kDrawData);
     Take(CurrentFrame().consts, 0, 1, kDrawConsts);
@@ -3570,14 +3661,20 @@ void VulkanBackend::Draw(const State& s, const DrawArgs& a) {
     VkDescriptorSet ps_set = BindTextures(s, ps_info, ShaderStage::Pixel, kPsTextures);
     StateKey k;
     Bound bound;
-    if (!vs_set || !ps_set || !BindTargets(s, ps_info, bound)) return;
-    if(g_extension) {
+    if (!vs_set || !ps_set) return;
+    if (spot_cast) {
+        Image* colors[kColorSlots] = {};
+        VkImageView views[kColorSlots] = {};
+        BeginRendering(colors, views, &spot_depth_);
+        bound.w = bound.h = kSpotShadowSize;
+    } else if (!BindTargets(s, ps_info, bound)) return;
+    if(extension) {
         gpu::Target rt=bound.rt?Describe(*bound.rt):gpu::Target{}, ds=bound.ds?Describe(*bound.ds):gpu::Target{};
-        if(g_extension->BoundScene(*this,s,bound.rt?&rt:nullptr,bound.ds?&ds:nullptr)) {
+        if(extension->BoundScene(*this,s,bound.rt?&rt:nullptr,bound.ds?&ds:nullptr)) {
             if(!BindTargets(s,ps_info,bound))return;
         }
         rt=bound.rt?Describe(*bound.rt):gpu::Target{};
-        g_extension->Constants(nullptr,extension_constants,bound.rt?&rt:nullptr,1);
+        extension->Constants(nullptr,extension_constants,bound.rt?&rt:nullptr,1);
     }
     // saving the last target drew passes over what this draw set
     if (cap_ && bound.rt && CapStep(bound.rt)) {
@@ -3586,7 +3683,19 @@ void VulkanBackend::Draw(const State& s, const DrawArgs& a) {
         BindTargets(s, ps_info, bound);
     }
     FillKeyStates(s, bound.scale, k);
-    if (!bound.ds) k.depth_control = 0;
+    if (spot_cast) {
+        k.color_control = k.color_mask = k.stencil = k.su_mode = 0;
+        k.depth_control = 0x46;  // depth write and LESS after ReversedCompare
+    } else if (!bound.ds) k.depth_control = 0;
+    constexpr uint32_t spot_bytes = 3 * 4 * sizeof(float);
+    Alloc spot_params;
+    if (spot_cast || spot_receive) {
+        spot_params = Take(CurrentFrame().consts, spot_bytes, ubo_align_);
+        if (spot_params.cpu) std::memcpy(spot_params.cpu, shadow.projection, spot_bytes);
+        else if (spot_cast) return;
+        else native();
+        if (!vs || (s.ps && !ps)) return;
+    }
     DrawConstants c{};
     FillDrawConstants(s, bound.w, bound.h, bound.scale, c);
     c.base_vertex = a.base_vertex;
@@ -3602,12 +3711,20 @@ void VulkanBackend::Draw(const State& s, const DrawArgs& a) {
     pk.color_mask = k.color_mask;
     pk.alpha_to_coverage = Bits(k.color_control, 4, 1);
     std::copy(std::begin(bound.colors), std::end(bound.colors), pk.colors);
-    pk.depth = bound.ds ? bound.ds->fmt : VK_FORMAT_UNDEFINED;
+    pk.depth = spot_cast ? spot_depth_.format : bound.ds ? bound.ds->fmt : VK_FORMAT_UNDEFINED;
     pk.samples = bound.samples;
     pk.topology = uint32_t(TopologyClass(topo));
     pk.wireframe = wireframe_ && Bits(k.su_mode, 3, 2) && Bits(k.su_mode, 5, 3) == 1;
     VkPipeline pipeline = EnsurePipeline(pk);
+    if (!pipeline && spot_receive) {
+        native();
+        if (!vs || !ps) return;
+        pk.vs = vs;
+        pk.ps = ps;
+        pipeline = EnsurePipeline(pk);
+    }
     if (!pipeline) return;
+    if (spot_receive) k.depth_control &= ~0x81u;
     g_perf.draws++;
 
     VkCommandBuffer cmd = Cmd();
@@ -3619,19 +3736,42 @@ void VulkanBackend::Draw(const State& s, const DrawArgs& a) {
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, draw_layout_, 0, 3, sets, kDrawBuffers,
                                 offsets_);
     }
+    if (spot_cast || spot_receive) {
+        VkDescriptorBufferInfo buffer{spot_params.buffer, spot_params.offset, spot_bytes};
+        VkDescriptorImageInfo view{VK_NULL_HANDLE, spot_depth_.view, kReadOnly};
+        VkWriteDescriptorSet w[2] = {};
+        for (VkWriteDescriptorSet& x : w) {
+            x.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            x.descriptorCount = 1;
+        }
+        w[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        w[0].pBufferInfo = &buffer;
+        w[1].dstBinding = 1;
+        w[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        w[1].pImageInfo = &view;
+        vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, draw_layout_, 3, spot_receive ? 2 : 1, w);
+    }
     bool buffer_changed = Latch(binds_.index_buffer, index_buffer_);
     if (Latch(binds_.index_offset, index_offset_) || buffer_changed) {
         vkCmdBindIndexBuffer(cmd, index_buffer_, index_offset_, VK_INDEX_TYPE_UINT32);
     }
-    uint32_t query = BeginCountedDraw();
+    uint32_t query = spot_cast ? 0 : BeginCountedDraw();
     vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
-    EndCountedDraw(query);
+    if (!spot_cast) EndCountedDraw(query);
     binds_.valid = true;
+    if (spot_cast) {
+        ++spot_draws_;
+        spot_result.complete = true;
+    }
+    static unsigned spot_reports = 0;
+    if (spot_receive && spot_reports++ < 4)
+        LOGR("flashlight map Vulkan: receive=1 valid=1 casters=%u", spot_draws_);
     if (cap_) {
         uint32_t rt = bound.rt ? bound.rt->surface.base : 0;
         uint32_t ds = bound.ds ? bound.ds->surface.base : 0;
         std::fprintf(cap_, "%04u draw prim %u count %u into %ux%u rt %u ds %u vs %p ps %p\n", cap_i_++, a.prim,
                      count, bound.w, bound.h, rt, ds, static_cast<const void*>(vs), static_cast<const void*>(ps));
+        if (shadow.phase) shadow.Capture(cap_, spot_receive, spot_draws_);
         CapState(cap_, s);
         CapShader(s.vs, vs_opt, vs);
         if (s.ps) CapShader(s.ps, ps_opt, ps);
