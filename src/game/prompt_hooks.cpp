@@ -222,7 +222,7 @@ class Prompts {
     struct HiddenLabel { uint32_t character, multiplier, addend; };
     std::vector<HiddenLabel> restore_labels;
     uint32_t masked_clip=0, mask_character=0;
-    std::string mask_path, art_path, replacement_stage;
+    std::string mask_path, art_path;
     uint32_t original_art=0;
     std::array<uint32_t,2> original_alpha{};
     uint32_t pause_backdrop=0;
@@ -285,8 +285,7 @@ class Prompts {
         if(next>=1048576)return false;
         depth=Value::Number(double(next));return true;
     }
-    bool PrepareResponseMask(const std::string& parent,bool forensic=false) {
-        replacement_stage="prepare mask "+parent;
+    bool PrepareResponseMask(const std::string& parent,bool forensic) {
         mask_path=parent+(forensic?".__pc_forensic_mask":".__pc_response_mask");
         Value existing;bool attempted=false,ready=false;
         if(movie.LiveClip(mask_path)) {
@@ -309,16 +308,12 @@ class Prompts {
             }
             const bool usable=created&&movie.LiveClip(mask_path)&&
                 movie.Set(mask_path+"._visible",Value::Bool(false));
-            replacement_stage="mask create depth="+std::to_string(depth.number)+" created="+std::to_string(created)+" usable="+std::to_string(usable);
             if(usable) {
                 auto polygon=[&](const std::vector<std::pair<double,double>>& points) {
-                    replacement_stage="mask beginFill";
                     if(!movie.Invoke(mask_path+".beginFill",{Value::Number(0xFFFFFF),Value::Number(100)}))return false;
                     for(size_t i=0;i<points.size();++i) {
-                        replacement_stage=i?"mask lineTo":"mask moveTo";
                         if(!movie.Invoke(mask_path+(i?".lineTo":".moveTo"),{Value::Number(points[i].first),Value::Number(points[i].second)}))return false;
                     }
-                    replacement_stage="mask endFill";
                     return movie.Invoke(mask_path+".endFill",{});
                 };
                 // Include the forensic button's desaturated rim and filtered
@@ -339,7 +334,6 @@ class Prompts {
                 const uint32_t mask=ready?RetainSprite(mask_path):0;
                 ready=mask&&kernel::R32(mask+416)!=0;
                 ReleaseSprite(mask);
-                if(!ready)replacement_stage="mask drawing context absent";
                 ready=ready&&movie.Set(mask_path+".c2ResponseMask",Value::Bool(true));
             }
         }
@@ -350,29 +344,24 @@ class Prompts {
         }
         return true;
     }
-    bool PrepareResponseArt(const std::string& tutorial,const std::string& parent,bool forensic=false) {
-        replacement_stage="prepare art "+parent;
+    bool PrepareResponseArt(const std::string& tutorial,const std::string& parent,bool forensic) {
         art_path=parent+(forensic?".__pc_forensic_art":".__pc_response_art");Value existing,marker;
         if(movie.LiveClip(art_path))
             return movie.LiveClip(art_path)&&movie.Get(art_path+".c2ResponseArt",marker)&&marker.type==2&&marker.number;
         Value depth;
-        replacement_stage="art next depth "+parent;
         if(!ResponseDepth(parent,depth))return false;
         // Validate the created clip itself; Invoke's MovieClip result is not a string.
         const bool created=movie.Invoke(tutorial+".duplicateMovieClip",{Value::String(forensic?"__pc_forensic_art":"__pc_response_art"),depth});
-        replacement_stage="art duplicate="+std::to_string(created)+" depth="+std::to_string(depth.number);
         bool ready=created&&
             movie.LiveClip(art_path)&&movie.Set(art_path+"._visible",Value::Bool(false))&&
             movie.Invoke(art_path+".gotoAndStop",{Value::Number(forensic?185:36)});
         const uint32_t clone=ready?RetainSprite(art_path):0;
-        replacement_stage+=" ready="+std::to_string(ready)+" clone="+std::to_string(clone);
         ready=ready&&clone;
         // Sprite125 has only Stop frame actions, no class/onLoad script. Its
         // private clone contributes shape104/119 alone; backing art/text stay native.
         for(unsigned depth:{5u,6u,11u,12u,13u,14u,15u,16u,17u,18u,19u,20u,21u,24u}) {
             if(!ready)break;
             const uint32_t child=uint32_t(movie.Native(0x82250A90,{clone,depth}));
-            replacement_stage="art child depth="+std::to_string(depth)+" child="+std::to_string(child);
             if(!Readable(child,76)||!Method(child,0,20)){ready=false;break;}
             kernel::W32(child+68,0);kernel::W32(child+72,0);movie.Native(Method(child,0,20),{child,0});
         }
@@ -382,20 +371,13 @@ class Prompts {
         return ready;
     }
     bool MaskResponseButton(const std::string& tutorial,bool forensic=false) {
-        struct Trace {
-            std::string& detail;
-            const char* stage="retain tutorial";
-            ~Trace(){static thread_local unsigned count=0;if(diag::Enabled()&&count++<8)LOGR("tutorial replacement: %s detail=%s",stage,detail.c_str());}
-        } trace{replacement_stage};
         const uint32_t native_tutorial=RetainSprite(tutorial);
         if(!native_tutorial)return false;
-        trace.stage="native mask guard";
         // Do not defeat an existing native clip mask or a reentrant scope.
         if(kernel::R32(native_tutorial+420)||kernel::R16(native_tutorial+36)||(kernel::R8(native_tutorial+424)&64)) {
             ReleaseSprite(native_tutorial);return false;
         }
         const uint32_t original=uint32_t(movie.Native(0x82250A90,{native_tutorial,8}));
-        trace.stage="original artwork guard";
         if(!Readable(original,76)||!Method(original,8,0)||!Method(original,8,4)||!Method(original,0,20)||
            kernel::R32(original+68)!=0x3F800000||kernel::R32(original+72)!=0) {
             ReleaseSprite(native_tutorial);return false;
@@ -412,14 +394,12 @@ class Prompts {
         }
         movie.Native(Method(original,8,0),{original});ReleaseSprite(native_tutorial);
         std::string parent;
-        trace.stage="parent or helper creation";
         if(!movie.Text(tutorial+"._parent",parent)||
            (!parent.starts_with("_root")&&!parent.starts_with("_level0"))||!movie.LiveClip(parent)||
            !PrepareResponseArt(tutorial,parent,forensic)||!PrepareResponseMask(parent,forensic)) {
             ReleaseSprite(original);return false;
         }
         bool transformed=true;
-        trace.stage="helper transform or mask guard";
         for(const char* field:{"._x","._y","._xscale","._yscale","._rotation","._alpha"}) {
             double value;
             transformed=transformed&&movie.Number(tutorial+field,value)&&movie.Set(art_path+field,Value::Number(value))&&
@@ -439,11 +419,9 @@ class Prompts {
         original_alpha={kernel::R32(original+68),kernel::R32(original+72)};
         // Exact native setter owns mask retention and role flags.
         movie.Native(0x822513C0,{target,mask});
-        trace.stage="native mask application";
         if(kernel::R32(target+420)!=mask||!movie.Set(mask_path+"._visible",Value::Bool(true))||
            !movie.Set(art_path+"._visible",Value::Bool(true)))return false;
         kernel::W32(original+68,0);kernel::W32(original+72,0);movie.Native(Method(original,0,20),{original,0});
-        trace.stage="applied";
         return true;
     }
 
@@ -963,15 +941,6 @@ public:
         const std::string tutorial = "_root.player.c_PlayerTutorialScreen.tutorial_m_cont";
         // The tutorial owns a separate native fade and can outlive the HUD.
         if(!movie.LiveClip(tutorial))return;
-        // Opt-in startup verification builds hidden helpers without displaying or
-        // advancing the user's tutorial, so native creation can be checked safely.
-        if(diag::Requested("C2_TUTORIAL_PROBE")&&!cache.reported["tutorial helper probe"]) {
-            cache.reported["tutorial helper probe"]=true;
-            std::string parent;
-            const bool ready=movie.Text(tutorial+"._parent",parent)&&movie.LiveClip(parent)&&
-                PrepareResponseArt(tutorial,parent)&&PrepareResponseMask(parent);
-            LOGR("tutorial helper probe: ready=%u detail=%s",ready,replacement_stage.c_str());
-        }
         Badge(tutorial + ".b_prompt", ControllerPrompts(state)?ControllerKey(state,ControllerButton::B):Key(state, InputAction::Interact), -107.75 + 14, 8.25 + 13, 35, 35, true);
         double tutorial_frame;
         // Keep the original controller/arrow/ring bitmap. Mask only the enlarged

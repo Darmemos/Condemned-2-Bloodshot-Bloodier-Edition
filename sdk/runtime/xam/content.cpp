@@ -48,6 +48,10 @@ std::string TypeFolder(uint32_t user, uint32_t type) {
 
 std::string FileNameOf(uint32_t data) { return ReadCString(data + kContentFileName, kFileNameChars); }
 
+bool ValidFileName(const std::string& name) {
+    return !name.empty() && name != "." && name != ".." && name.find_first_of("\\/:\r\n") == std::string::npos;
+}
+
 std::string DisplayNameOf(uint32_t data) {
     std::string s;
     for (uint32_t i = 0; i < kDisplayNameChars; i++) {
@@ -69,17 +73,18 @@ struct Package {
 
 fs::path LegacyName(const fs::path& folder) { return folder.string() + ".name"; }
 
-Package ReadPackage(const fs::path& folder) {
+Package ReadPackage(const fs::path& folder, bool* current = nullptr) {
     Package p{{}, folder.filename().string()};
     std::error_code ec;
-    std::ifstream name(fs::exists(folder / kContentInfo, ec) ? folder / kContentInfo : LegacyName(folder));
+    const bool has_info = fs::exists(folder / kContentInfo, ec);
+    std::ifstream name(has_info ? folder / kContentInfo : LegacyName(folder));
     std::getline(name, p.display);
     if (!p.display.empty() && p.display.back() == '\r') p.display.pop_back();
     std::string file;
-    if (std::getline(name, file)) {
-        if (!file.empty() && file.back() == '\r') file.pop_back();
-        if (!file.empty()) p.file = file;
-    }
+    std::getline(name, file);
+    if (!file.empty() && file.back() == '\r') file.pop_back();
+    if (current) *current = has_info && !file.empty();
+    if (!file.empty()) p.file = file;
     return p;
 }
 
@@ -123,6 +128,7 @@ fs::path NewPackageHost(uint32_t user, uint32_t type, const std::string& file) {
 fs::path PackageFolder(uint32_t user, uint32_t data, bool make) {
     uint32_t type = R32(data + kContentType);
     std::string file = FileNameOf(data);
+    if (!ValidFileName(file)) return {};
     std::error_code ec;
     for (const fs::path& host : TypeHosts(user, type))
         for (auto& e : fs::directory_iterator(host, ec))
@@ -131,8 +137,10 @@ fs::path PackageFolder(uint32_t user, uint32_t data, bool make) {
     return host.empty() ? host : FreeFolder(host, DisplayNameOf(data), file);
 }
 
-uint32_t Create(const std::string& host, uint32_t disposition, bool exists, uint32_t& reported) {
+uint32_t Create(const fs::path& folder, uint32_t disposition, Package package, uint32_t& reported) {
     std::error_code ec;
+    const bool exists = fs::exists(folder, ec);
+    if (ec) return kErrorFunctionFailed;
     reported = exists ? kOpened : kCreated;
     switch (disposition) {
         case kCreateNew:
@@ -148,8 +156,51 @@ uint32_t Create(const std::string& host, uint32_t disposition, bool exists, uint
         default:
             return kErrorInvalidParameter;
     }
-    if (exists && (disposition == kCreateAlways || disposition == kTruncateExisting)) fs::remove_all(host, ec);
-    fs::create_directories(host, ec);
+    const bool reset = exists && (disposition == kCreateAlways || disposition == kTruncateExisting);
+    if (exists) {
+        bool current;
+        const auto previous = ReadPackage(folder, &current);
+        if (package.display.empty()) package.display = previous.display;
+        if (!reset && current && previous.display == package.display && previous.file == package.file)
+            return kErrorSuccess;
+    }
+
+    // Keep staging outside the enumerated saves. Never truncate a live .content or
+    // discard an existing slot before its replacement metadata has closed successfully.
+    fs::create_directories(folder.parent_path(), ec);
+    if (ec) return kErrorFunctionFailed;
+    const auto stage = FreeFolder(folder.parent_path().parent_path(), ".content.part", package.file);
+    if (!fs::create_directory(stage, ec)) return kErrorFunctionFailed;
+    const auto fresh = stage / "new";
+    const auto old = stage / "old";
+    auto publish = [&] {
+        if (!fs::create_directory(fresh, ec)) return false;
+        std::ofstream metadata(fresh / kContentInfo);
+        metadata << package.display << '\n' << package.file << '\n';
+        metadata.close();
+        if (!metadata) return false;
+        if (reset) {
+            fs::rename(folder, old, ec);
+            if (ec) return false;
+        }
+        if (exists && !reset)
+            fs::rename(fresh / kContentInfo, folder / kContentInfo, ec);
+        else
+            fs::rename(fresh, folder, ec);
+        if (!ec) return true;
+        if (reset) {
+            fs::rename(old, folder, ec);
+            if (ec) LOGE("content: previous save retained at %s", old.string().c_str());
+        }
+        return false;
+    };
+    if (!publish()) {
+        fs::remove_all(fresh, ec);
+        fs::remove(stage, ec);  // Never remove a previous save if rollback failed.
+        return kErrorFunctionFailed;
+    }
+    fs::remove_all(stage, ec);
+    fs::remove(LegacyName(folder), ec);
     return kErrorSuccess;
 }
 
@@ -165,17 +216,11 @@ uint32_t CreateContent(const Args& a, uint32_t overlapped) {
     std::string console = PackagePath(a[0], a[2]);
     fs::path folder = PackageFolder(a[0], a[2], true);
     if (folder.empty()) return Complete(overlapped, kErrorPathNotFound);
-    std::string host = folder.string();
-    std::error_code ec;
     uint32_t reported = 0;
-    std::string display = DisplayNameOf(a[2]);
-    if (display.empty()) display = ReadPackage(folder).display;  // opened by its file name alone
-    uint32_t result = Create(host, a[3] & 0xF, fs::exists(host, ec), reported);
+    uint32_t result = Create(folder, a[3] & 0xF, {DisplayNameOf(a[2]), FileNameOf(a[2])}, reported);
     if (result != kErrorSuccess) return Complete(overlapped, result);
-    std::ofstream(folder / kContentInfo) << display << "\n" << FileNameOf(a[2]) << "\n";
-    fs::remove(LegacyName(folder), ec);
-    MountFolder(console, host);
-    CreateSymbolicLink(RootLink(root), console);
+    MountFolder(console, folder.string());
+    if (!CreateSymbolicLink(RootLink(root), console)) return Complete(overlapped, kErrorFunctionFailed);
     if (a[4]) W32(a[4], reported);
     if (a[5]) W32(a[5], 0);
     return Complete(overlapped, kErrorSuccess);

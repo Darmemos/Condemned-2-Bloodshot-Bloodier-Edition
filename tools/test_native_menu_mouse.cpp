@@ -1117,7 +1117,15 @@ int main() {
     for(bool player:{false,true}){
         Reset(!player,player);unified_options(player);
         for(int i=0;i<4;++i){Click(950,330+int(52.5*i));Check(pc_option_focus==i&&!pc_settings_open&&!pc_key_calls&&pulses.empty(),"every native category click selects only its matching unified preview");}
+        const std::string cheats=std::string(player?"_root.player.c_Options":"_root.c_options")+"._c2PcCheats";
+        Clip(cheats);properties[object][cheats+"._currentframe"]=Value::Number(41);
+        properties[object][cheats+"._x"]=Value::Number(900);properties[object][cheats+"._y"]=Value::Number(510.05);
+        Click(950,540);
+        Check(pc_option_focus==(player?4:3)&&!pc_settings_open&&!pc_key_calls&&pulses.empty(),"only pause Options can preview the separate Cheats row");
         const auto before_focus=pc_focus_calls;
+        Click(950,593);Check(pc_focus_calls==before_focus,"unused rows of the second strip are not interactive");
+        properties[object][cheats+"._visible"]=Value::Bool(false);
+        Click(950,540);Check(pc_focus_calls==before_focus,"hidden Cheats cannot be selected");
         Click(550,320);Check(pc_focus_calls==before_focus&&!Calls(".ApplySettings")&&!Calls("_root.HandleKeyDown")&&pulses.empty(),"installed categories never expose the original hidden Audio/Video/Controls widgets");
         pc_body_enabled=true;Click(700,266);
         Check(pc_settings_open&&pc_body_calls>0&&!pc_key_calls&&pulses.empty(),"fresh preview body mouse down transfers the same click to host editing without native activation");

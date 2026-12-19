@@ -2,6 +2,12 @@
 [symbols]
 NativeCinematicBorders = 0x82350658
 
+# TU0x201 DELAY handler, just before it copies the parsed timer into the queue.
+[[hook]]
+at = 0x82503400
+call = "TimeAlleyAttackerReveal"
+regs = ["r4"]
+
 # Completed frontend video quad atsp+112; source96/100,target88/92.
 [[hook]]
 at = 0x8236793C

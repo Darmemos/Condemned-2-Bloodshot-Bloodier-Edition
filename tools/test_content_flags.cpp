@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
@@ -13,7 +14,7 @@ constexpr uint32_t kErrorSuccess = 0, kErrorPathNotFound = 3;
 constexpr uint32_t kErrorInvalidParameter = 87, kErrorAlreadyExists = 183;
 constexpr uint32_t kCreateNew = 1, kCreateAlways = 2, kOpenExisting = 3;
 constexpr uint32_t kOpenAlways = 4, kTruncateExisting = 5;
-constexpr uint32_t kCreated = 1, kOpened = 2;
+constexpr uint32_t kCreated = 1, kOpened = 2, kErrorFunctionFailed = 1627;
 constexpr const char* kContentInfo = "package-info.txt";
 static fs::path package;
 static uint32_t disposition, license, completed, overlap;
@@ -40,16 +41,15 @@ static std::string FileNameOf(uint32_t data) {
     arguments_valid &= data == 0x2000;
     return "save.dat";
 }
-struct Package { std::string display; };
-static Package ReadPackage(const fs::path&) { return {"Test Save"}; }
-static fs::path LegacyName(const fs::path& folder) { return folder.string() + ".name"; }
+struct Package { std::string display, file; };
 static void MountFolder(const std::string& console, const std::string& host) {
     arguments_valid &= console == "\\Device\\Test\\Content" && host == package.string();
     ++mounts;
 }
-static void CreateSymbolicLink(const std::string& root, const std::string& console) {
+static bool CreateSymbolicLink(const std::string& root, const std::string& console) {
     arguments_valid &= root == "\\??\\SaveGame:" && console == "\\Device\\Test\\Content";
     ++links;
+    return true;
 }
 static void W32(uint32_t at, uint32_t value) {
     if (at == 0x3000) disposition = value;
@@ -62,11 +62,13 @@ static uint32_t Complete(uint32_t at, uint32_t result) {
     return at ? 997 : result;
 }
 
+#define LOGE(...) std::fprintf(stderr, __VA_ARGS__)
 #include "production_content_flags.inc"
 
 static void Case(const fs::path& scratch, unsigned index, uint32_t flags, bool exists,
                  uint32_t expected, bool asynchronous = false) {
-    package = scratch / ("case-" + std::to_string(index));
+    package = scratch / ("case-" + std::to_string(index)) / "saves" / "slot";
+    fs::create_directories(package.parent_path());
     if (fs::exists(package)) throw std::runtime_error("test package already exists");
     if (exists) {
         fs::create_directory(package);

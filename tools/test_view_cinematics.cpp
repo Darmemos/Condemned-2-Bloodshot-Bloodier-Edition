@@ -229,6 +229,8 @@ void UnwoundBars(const Layout& l) {
 void ExactImage() {
     std::ifstream f("evidence/updated-image.bin",std::ios::binary);Check(bool(f),"own exact TU image available");
     constexpr std::pair<uint32_t,uint32_t> words[]={
+        {0x825033F8,0x38810070},{0x82503400,0x4BFFF941},{0x82502FA0,0xD01D0004},
+        {0x82505AC4,0xC01F0004},{0x82505AEC,0x808B0004},
         {0x82327DFC,0x80A10064},{0x82327E00,0x80E10074},{0x82327E04,0x80C10070},{0x82327E10,0x81210060},
         {0x82327FA0,0x81630000},{0x82328080,0x388100A0},
         {0x823677C4,0x81010058},{0x823677C8,0x80E10064},{0x823677CC,0x80C10060},{0x823677D8,0x8121005C},
@@ -244,10 +246,38 @@ void ExactImage() {
     for(auto [at,w]:words) {uint8_t b[4];f.seekg(8ull+at-0x82000000);f.read(reinterpret_cast<char*>(b),4);Check(bool(f)&&ppc_ld32(b)==w,"exact source dimensions, quad offsets, draw hooks and native fade caller");}
     char name[17]{};f.seekg(8ull+0x8201B7F0-0x82000000);f.read(name,16);Check(std::strcmp(name,"LetterBoxPercent")==0,"two-quad routine uses native LetterBoxPercent");
     std::ifstream cfg("config/native_cinematics.toml");std::string text((std::istreambuf_iterator<char>(cfg)),{});
+    Check(text.find("at = 0x82503400\ncall = \"TimeAlleyAttackerReveal\"\nregs = [\"r4\"]")!=std::string::npos,
+          "DELAY hands the parsed timer to the reveal hook before enqueue");
     Check(text.find("0x8236793C")!=std::string::npos && text.find("0x82327FA0")!=std::string::npos && text.find("regs = [\"r1\"]")!=std::string::npos,"hook config synchronizes exact native stack pointer");
     Check(text.find("0x823679C8")!=std::string::npos&&text.find("0x823280A4")!=std::string::npos&&
           text.find("0x8236799C")==std::string::npos&&text.find("0x82328078")==std::string::npos&&
           text.find("regs = [\"r1\", \"r3\"]")!=std::string::npos,"post-video hooks receive reacquired primitive, preserving film material until its draw");
+}
+void AlleyReveal() {
+    constexpr uint32_t timer=0x500,command=0x600;
+    constexpr char reveal[]="msg OAlley_Inferi (hidden 0)";
+    PPCContext ctx{};ctx.r[4]=timer;
+    kernel::W32(timer,0x82036924);WriteFloat(timer+4,1.f);
+    kernel::W32(timer+80,command);kernel::W32(timer+96,sizeof(reveal)-1);kernel::W32(timer+100,31);
+    std::memcpy(memory.data()+command,reveal,sizeof(reveal));
+    auto expected=memory;
+    WriteFloat(timer+4,0.3f);auto changed=memory;memory=expected;
+    TimeAlleyAttackerReveal(ctx,kernel::g_base);
+    Check(memory==changed,"only the M01 reveal delay changes at fade-in");
+    auto unchanged=[&](const char* reason){
+        const auto before=memory;TimeAlleyAttackerReveal(ctx,kernel::g_base);Check(memory==before,reason);
+        memory=expected;
+    };
+    unchanged("already retimed reveal is unchanged");
+    memory[command+sizeof(reveal)-3]='1';unchanged("leave the initial hide intact");
+    memory[command+4]='X';unchanged("unrelated actor");
+    WriteFloat(timer+4,11.f);unchanged("unrelated timing");
+    kernel::W32(timer+96,sizeof(reveal));unchanged("longer script");
+    memory[command+sizeof(reveal)-1]=';';unchanged("missing terminator");
+    kernel::W32(timer+100,15);unchanged("invalid command capacity");
+    kernel::W32(timer+80,UINT32_MAX-2);unchanged("invalid command address");
+    kernel::W32(timer,0);unchanged("wrong timer type");
+    ctx.r[4]=memory.size()-32;unchanged("truncated timer");
 }
 void FrontendCoverage() {
     // F3 frame3500: video0..1280/720, native raster offset(+0.5,+0.5).
@@ -266,7 +296,7 @@ void FrontendCoverage() {
 }
 }
 int main() {
-    _putenv_s("C2_INPUT_TRACE","1");ExactImage();FrontendCoverage();
+    _putenv_s("C2_INPUT_TRACE","1");ExactImage();AlleyReveal();FrontendCoverage();
     for(const auto& l:{front,game}) {
         for(float aspect:{1.9f,7.f/3.f,3440.f/1440.f,32.f/9.f})for(bool fill:{false,true})for(unsigned zoom:{100u,125u,150u})
             for(const auto source:{std::pair{640u,480u},std::pair{1280u,720u},std::pair{1920u,800u}})

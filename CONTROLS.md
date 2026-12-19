@@ -74,6 +74,7 @@ The actions below use the same rebindable gameplay controls. For example, changi
 
 | Action | Default input |
 | --- | --- |
+| Look around while examining evidence, including when answers appear | Move the mouse |
 | Zoom in / examine | Hold right mouse |
 | Select an evidence or dialogue choice | W / S |
 | Accept the choice | E |
@@ -101,7 +102,7 @@ With **Graphics > Quality > Ragdoll changes** On, aim at a reachable body part a
 
 ## Options
 
-Open **Options** from the main or pause menu. The four categories are **Audio**, **Graphics**, **Controls**, and **Saves**. Pause Options waits for the handheld animation to finish.
+Open **Options** from the main or pause menu for **Audio**, **Graphics**, **Controls**, and **Saves**. During a campaign mission, **Cheats** appears below **Saves**. Pause Options waits for the handheld animation to finish.
 
 ### Audio
 
@@ -128,6 +129,20 @@ The scrolling page combines the original game/controller preferences with mouse 
 **Text language** switches the original game text and subtitles between **English** and **Español** when you choose **Apply**, without restarting. Turn **Subtitles** on for dialogue captions. The added PC settings labels remain in English. **Reset PC controls** preserves your language choice.
 
 Select a primary or alternate binding and press the desired key or mouse button. **Cancel binding** cancels capture, and **Clear binding** clears that slot. Escape or the controller's right face button cancels; Delete clears. Reserved or conflicting bindings are rejected with an explanation. Menu navigation and the keyboard controller aliases below remain available independently of gameplay bindings.
+
+### Campaign cheats
+
+While playing a single-player mission, open **Pause → Options → Cheats**. The menu is hidden in the main menu, Fight Club, Practice and multiplayer.
+
+- **God mode** blocks ordinary damage to your character. Turn it off here or load a level to reset it. Scripted deaths and mission failures can still occur.
+- **Infinite ammo** keeps ammunition available while you fire.
+- **Ghost mode** hides you from sight. Enemies can still hear you.
+- **Refill health** restores health once when you resume.
+- **Refill ammo** replenishes reserve ammo for weapons you carry. You still need to reload.
+- **Refill armor** restores armor on resume. When the campaign has no armor capacity, you get a temporary 100-point shield.
+- **Give all weapons**, **Give all gear** and **Give all mods** request compatible inventory items when you resume.
+
+Select a queued action again to cancel it. Use **Back** to return to Options. No **Apply** step is needed. The three switches reset when the game loads a level or replaces your character. Health, ammo and inventory changes can persist in a normal save. Back up your save before using these options.
 
 ### Saves
 

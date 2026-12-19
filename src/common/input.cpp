@@ -1013,7 +1013,8 @@ MouseDelta ConsumeMouseDelta() {
     std::lock_guard lock(app::UiLock());
     SyncForensicInput();
     SyncToolWheel();
-    if (ForensicQuestionsActive() || tool_component) { motion = {}; return {}; }
+    // Evidence lists take the navigation keys while the mouse still aims at clues.
+    if ((forensic_owner && forensic_mode == ForensicInputMode::Questions) || tool_component) { motion = {}; return {}; }
     if (!WantCapture() || !captured) { motion = {}; RequestCapture(); return {}; }
     MouseDelta result = motion; motion = {};
     if(antenna_active)return {};

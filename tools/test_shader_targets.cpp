@@ -1,5 +1,6 @@
 #include "shader_prep_assets.h"
 #include "gpu/compiler.h"
+#include "gpu/spot_shadow.h"
 #include "core/log.h"
 #include <cstdarg>
 #include <cstdio>
@@ -54,6 +55,8 @@ int main() {
                 if(!vertex) {
                     const char* depth=target==ShaderTarget::Spirv?"register(t1, space3)":target==ShaderTarget::Dxbc?"register(t32)":"register(t0, space2)";
                     Check(mapped.find(std::string("spotShadowDepth : ")+depth)!=std::string::npos,"flashlight depth matches backend");
+                    Check(mapped.find("static const int spotSize = "+std::to_string(gpu::kSpotShadowSize)+";")!=std::string::npos,
+                          "flashlight filter uses the allocated shadow map size");
                     Check(mapped.find("oC[0].rgb *= SpotVisibility(i.shadow)")!=std::string::npos,"keep receiver alpha intact");
                 }
                 Check(gpu::CompileHlsl(mapped,profile,bytes,target),"compile flashlight variant");

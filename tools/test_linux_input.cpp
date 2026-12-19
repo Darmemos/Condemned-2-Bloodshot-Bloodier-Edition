@@ -47,6 +47,10 @@ int main(){
     condemned2::ObserveForensicQuestions(1,true,condemned2::ForensicInputMode::ExamineQuestions);
     Key('W',true);Key('E',true);const auto p=Poll();
     Check(p.left_trigger==255&&(p.buttons&input::kA)&&(p.buttons&input::kDpadUp),"hold plus answer keyboard selection");
+    const float aim[2]={12.5f,-6.25f};
+    condemned2::KeyboardMessage(app::window,WM_INPUT,0,reinterpret_cast<intptr_t>(aim),nullptr);
+    const auto look=condemned2::ConsumeMouseDelta();
+    Check(look.x==aim[0]&&look.y==aim[1],"evidence answer list retains relative mouse look");
     condemned2::KeyboardMessage(app::window,WM_RBUTTONUP,0,0,nullptr);Check(!Poll().left_trigger,"physical release immediate");
     condemned2::KeyboardMessage(app::window,WM_KILLFOCUS,0,0,nullptr);app::flags=0;
     Check(!Poll().left_trigger&&!Poll().buttons&&!Poll().ly,"focus loss clears held commands");

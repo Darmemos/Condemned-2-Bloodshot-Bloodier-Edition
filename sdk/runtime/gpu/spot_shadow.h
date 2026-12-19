@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdio>
 #include <cstdint>
+#include "gpu/shaders.h"
 
 namespace gpu {
 inline constexpr uint32_t kSpotShadowSize = 2048;
@@ -13,6 +14,13 @@ struct SpotShadow {
     float projection[4]{}; // camera tangents and offsets
     float light[4]{}; // camera-space light xyz and map near plane
     float range[4]{}; // map far plane, tangent, world-space receiver bias
+
+    bool DepthOnlyCaster(const ShaderInfo& ps, uint32_t color_control) const {
+        // Material clipping and the fixed-function alpha test are added after guest shader analysis.
+        const bool alpha_test = (color_control & 8) && (color_control & 7) != 7;
+        return phase == 1 && id && !exclude && cutout_fetch == -1 && !alpha_test &&
+               !ps.kills && !ps.writes_depth && !ps.memexport && !ps.unknown;
+    }
 
     bool Receives(uint64_t map_id, bool valid, uint32_t draws) const {
         return phase == 2 && !exclude && id && id == map_id && valid && draws;

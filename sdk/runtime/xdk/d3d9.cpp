@@ -607,6 +607,8 @@ bool ReadState(uint32_t dev, gpu::State& s, uint32_t* raw, ShaderEntry*& vs) {
     s.vs = vs->shader;
     s.ps = ps ? ps->shader : nullptr;
     LinkPair(*vs, ps, s.link);
+    // Keep the original vertex linkage. Only the queued opaque shadow draw can omit pixel work.
+    if (s.ps && s.spot_shadow.DepthOnlyCaster(s.ps->info, s.Reg(gpu::kRbColorControl))) s.ps = nullptr;
     return true;
 }
 

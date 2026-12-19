@@ -1,0 +1,31 @@
+# TU 0x201. Test the loaded flag without changing CPlayerObj + 0xD59
+# or the shared client InfiniteAmmo setting at 0x8293522C.
+[[hook]]
+at = 0x8253E990
+call = "CampaignInfiniteAmmoServer"
+regs = ["r3", "r11"]
+
+[[hook]]
+at = 0x823AC910
+call = "CampaignInfiniteAmmoClient"
+regs = ["r11"]
+
+[[hook]]
+at = 0x823B9030
+call = "CampaignInfiniteAmmoClient"
+regs = ["r11"]
+
+[[hook]]
+at = 0x823B97C8
+call = "CampaignInfiniteAmmoClient"
+regs = ["r11"]
+
+[[hook]]
+at = 0x823B9BD8
+call = "CampaignInfiniteAmmoClient"
+regs = ["r11"]
+
+[[hook]]
+at = 0x823BBD70
+call = "CampaignInfiniteAmmoClient"
+regs = ["r11"]

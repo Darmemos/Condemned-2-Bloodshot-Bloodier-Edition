@@ -27,8 +27,8 @@
     {
       "category": "source",
       "path": "CONTROLS.md",
-      "sha256": "dd5934b39c3760e3b8f0f61c30c0d4e1357b2ac7131d55fa80a6222f7f010ed9",
-      "size": 11251
+      "sha256": "894d7c18c2305b4cb0f5fecd79461073346c11424cef5766440fa081a8c9f537",
+      "size": 12535
     },
     {
       "category": "source",
@@ -45,8 +45,8 @@
     {
       "category": "source",
       "path": "README.md",
-      "sha256": "898d87a324924bdbaa9decbf5b15e7fc2f57a76f90381bc3bf8ecaa35eb95e77",
-      "size": 16020
+      "sha256": "70d0bdf2e443d9daebf65f548a94d66209bea9442c682a59b61d3bc403e8d63e",
+      "size": 15723
     },
     {
       "category": "source",
@@ -69,8 +69,8 @@
     {
       "category": "source",
       "path": "config/game.toml",
-      "sha256": "91d2254a523294ef0d4304f2726902124ebd85f810bb839fcd93eda2dbda37fe",
-      "size": 1428
+      "sha256": "e0a95a96a28153c1486e76651edab608a523fbcaf111d5dcabe231e8da143394",
+      "size": 1520
     },
     {
       "category": "source",
@@ -98,9 +98,15 @@
     },
     {
       "category": "source",
+      "path": "config/native_cheats.toml",
+      "sha256": "27894752d22c4458dc7977f8e16f44ae95413f9070870ab7b680301e144a8822",
+      "size": 828
+    },
+    {
+      "category": "source",
       "path": "config/native_cinematics.toml",
-      "sha256": "67d860417d2f144756d660d72ab849144eb9429ae416c602d14b50cc03768109",
-      "size": 709
+      "sha256": "637f6db971dfcc42dfee86457e99f3bb4f2f6e32806795c32c525c00cc19654f",
+      "size": 862
     },
     {
       "category": "source",
@@ -134,9 +140,21 @@
     },
     {
       "category": "source",
+      "path": "config/native_ghost.toml",
+      "sha256": "d1786b1cba9e17c883fdc3b0005536e7ed727bab004751b67d99cbbc0371dabf",
+      "size": 158
+    },
+    {
+      "category": "source",
       "path": "config/native_graphics.toml",
       "sha256": "2e7db225f992ecf3231405fa5d97721600e06c0691b9f569d88537cb467279d6",
       "size": 1498
+    },
+    {
+      "category": "source",
+      "path": "config/native_infinite_ammo.toml",
+      "sha256": "6f0d86ccdb854d10d0ea58699bac2a386cb15ee778c2142529cb4d33b0bb72c2",
+      "size": 595
     },
     {
       "category": "source",
@@ -155,6 +173,12 @@
       "path": "config/native_menu.toml",
       "sha256": "87fc16e64d0f337c7099ed17520598df3919af7a4a0bb72b386405d6b1a9f0b5",
       "size": 371
+    },
+    {
+      "category": "source",
+      "path": "config/native_mods.toml",
+      "sha256": "197162ba643ff1fcd15cee802f3dcfa7c1a55cf76c62df52848e317a2b8aa333",
+      "size": 169
     },
     {
       "category": "source",
@@ -237,7 +261,7 @@
     {
       "category": "source",
       "path": "docs/INSTALL.md",
-      "sha256": "2ca40db3359622d5184d47b8b01213e8eafbbffd80998373729f6c32a0d1f0bd",
+      "sha256": "87b261bac662ad74dbd735bf76bb4c6074946137e8c228fa2818a46e2114ff9c",
       "size": 21764
     },
     {
@@ -314,6 +338,12 @@
     },
     {
       "category": "source",
+      "path": "docs/RELEASE_NOTES_0.4.4.md",
+      "sha256": "f3e0421c57e4dab867999015d280225d7c7107c564e146c6454ea6e19ade0dd3",
+      "size": 3690
+    },
+    {
+      "category": "source",
       "path": "docs/RELEASE_NOTES_0.4.md",
       "sha256": "f139d877cbf3d1e2e5f8f35c79fce765f161bb3f1d444d0785d95eae4cc20e9b",
       "size": 3172
@@ -348,7 +378,7 @@
     {
       "category": "source",
       "path": "launcher/Launcher.cs",
-      "sha256": "4112074aa4a9e6b02ef728bd5e6b054ddd7a8cb5f7f1f46d34e8aba046bf27a9",
+      "sha256": "2c4108ad2921ae7705cdc55b9ec67bdc967c1d34d7004ada16fbfc2096ed178b",
       "size": 51705
     },
     {
@@ -360,14 +390,14 @@
     {
       "category": "source",
       "path": "launcher/MainWindow.xaml",
-      "sha256": "286da599d031e53424cd89d982fac6bb298eddb330cac68bc73a4c6abbc0ec74",
+      "sha256": "2b562e9aed62cb9f15a5a0de683be70a1ba02864e61634917a41587fbf1ce0e4",
       "size": 16403
     },
     {
       "category": "source",
       "path": "launcher/README.md",
-      "sha256": "9a6603b815547c0b7d263196ddd6bcf1ef3d28639d8813cf026bc221b65c6614",
-      "size": 8300
+      "sha256": "04c538dad8c5aa37637a5ce4ede9b9412a36e9a0795de03a99936cfb918e5f92",
+      "size": 8011
     },
     {
       "category": "source",
@@ -424,8 +454,8 @@
     {
       "category": "source",
       "path": "launcher/linux/README.md",
-      "sha256": "9c30a578644830516508293307f7f37a6c65390e8b1add350262e53227334717",
-      "size": 9702
+      "sha256": "24eb2a52e4c095c1dd08923c5815404a7a929e837de21f15605c6a94cdb4a47c",
+      "size": 9775
     },
     {
       "category": "source",
@@ -442,7 +472,7 @@
     {
       "category": "source",
       "path": "launcher/linux/launcher.py",
-      "sha256": "4a1ac63a0f41f55391d96f86cc8e639cd0bf536516bc291cfe039d566ebe256f",
+      "sha256": "41211470bba2167ccc73b638c6d52695ed49d980e5b88fbb9259a8f5fc90c29e",
       "size": 53460
     },
     {
@@ -490,7 +520,7 @@
     {
       "category": "source",
       "path": "launcher/release_updates.py",
-      "sha256": "6ec76269a82dce27793c1eaf1b431b82ece6215011f39f0aabc3098014f279b6",
+      "sha256": "e4b7da257d8288d7cf0820a78f01ced1b34151aa38b567d85fee6705e926f23b",
       "size": 5020
     },
     {
@@ -508,8 +538,8 @@
     {
       "category": "source",
       "path": "linux/README.md",
-      "sha256": "e5ab2dc7ccc8856d836615bc6173aef78a0bdeee619c09eee94850426ca4a73a",
-      "size": 12939
+      "sha256": "9ca8ad1eb2d74d5588101cdecd8a000979574c9aa2f5e62e787bc1e94704de07",
+      "size": 12881
     },
     {
       "category": "source",
@@ -1006,8 +1036,8 @@
     {
       "category": "source",
       "path": "sdk/runtime/gpu/d3d12.cpp",
-      "sha256": "9fa279602acf557483ed206c3c37619ea587682ec7fd7eaa40f3e00658fc9949",
-      "size": 205686
+      "sha256": "fad93ef8b8b76fea65191702441acc54bd115761078a538ec9b44ab0894485ca",
+      "size": 207620
     },
     {
       "category": "source",
@@ -1150,8 +1180,8 @@
     {
       "category": "source",
       "path": "sdk/runtime/gpu/shaders.cpp",
-      "sha256": "06478c937d3527d64fde7f57f9ca5ca9b39827568508c2546deef65173c433ea",
-      "size": 48923
+      "sha256": "a58e20e6415ef49ed07afc7b86051de18e076918d76b0b09d2e5ee43d1c5bb65",
+      "size": 49024
     },
     {
       "category": "source",
@@ -1162,14 +1192,14 @@
     {
       "category": "source",
       "path": "sdk/runtime/gpu/spot_shadow.h",
-      "sha256": "c8b8da9b9849cd535636876298c188be4791b8de550bf904fc00922b29489017",
-      "size": 1529
+      "sha256": "afaf3ac0433521eb84d067aec192e5d73b2b0c2b4bcbddd39c3e0d8e39334b45",
+      "size": 1985
     },
     {
       "category": "source",
       "path": "sdk/runtime/gpu/spot_shadow_shader.h",
-      "sha256": "30b599dec11c619ef3bf06cca3666f82ff22a30f31d40a9ab61ba5f701cc1885",
-      "size": 1899
+      "sha256": "1541ab7058375fb81fa17c9f106f004347466f1bec99f2006abf5f8d374667fa",
+      "size": 1988
     },
     {
       "category": "source",
@@ -1348,8 +1378,8 @@
     {
       "category": "source",
       "path": "sdk/runtime/xam/content.cpp",
-      "sha256": "32edc2983362c86943d423c0f0564e94d896b41d80fa661223ed043f947923d0",
-      "size": 11825
+      "sha256": "07df42c3162d2ba547034d35898508426666abf9bf7eec76aaaa0282ff335096",
+      "size": 13805
     },
     {
       "category": "source",
@@ -1426,8 +1456,8 @@
     {
       "category": "source",
       "path": "sdk/runtime/xdk/d3d9.cpp",
-      "sha256": "af21fc0d62af8e80f32619fbbce8f6c45bda9a15fb4320e3eb96956b72a6a792",
-      "size": 66555
+      "sha256": "35962e9872994a2dbbc34c4959ca948ace4761af69846e8dd8787c5c983cac91",
+      "size": 66758
     },
     {
       "category": "source",
@@ -1776,8 +1806,8 @@
     {
       "category": "source",
       "path": "src/common/input.cpp",
-      "sha256": "64303b82f2bb872b6ebd1d63140e62e78858aa95c83e3c6af0a33ffe00394559",
-      "size": 74182
+      "sha256": "31f4836c3f2d76d5ef0ad60b1c1ab6a6b8433686c038471b80b30eaa5992ba51",
+      "size": 74307
     },
     {
       "category": "source",
@@ -1813,14 +1843,14 @@
     {
       "category": "source",
       "path": "src/common/native_options.cpp",
-      "sha256": "c8d6145e5b2bd74ca5a6abc81534b2e47efe4d26e4be8a20df4f09b7ba292b89",
-      "size": 8645
+      "sha256": "b80a1d86fdc1e64ce05115ce332a1398381927d3f7a81252b522af2158f3449c",
+      "size": 10646
     },
     {
       "category": "source",
       "path": "src/common/native_options.h",
-      "sha256": "6ad34b7e2c9be426bee9655c78a4b46e05de0fdf3720668208d8236546944c47",
-      "size": 3612
+      "sha256": "abddd230f602802ed824d0467305b06fab66c5d7f26fba938a3208db38788e65",
+      "size": 4418
     },
     {
       "category": "source",
@@ -1873,8 +1903,8 @@
     {
       "category": "source",
       "path": "src/common/settings_menu.cpp",
-      "sha256": "a9890c98020875ca4361cae61de9e37c81cb9f9de091c1d903e4a368f0e5b496",
-      "size": 91748
+      "sha256": "8bc7575626b5d3e37d304209b401e2991d4e6fe0185c725b2d5d60c338eb7f8a",
+      "size": 93392
     },
     {
       "category": "source",
@@ -1981,8 +2011,8 @@
     {
       "category": "source",
       "path": "src/common/ui_text.inc",
-      "sha256": "caa4edad352213c5d3a7105cb3028555dde6d986224856f0c1c47255d6a936f8",
-      "size": 78815
+      "sha256": "5d3f526aa4823175a35f94834c7424f40cda08681a4cbc7647fd7bac4474e59c",
+      "size": 80288
     },
     {
       "category": "source",
@@ -2025,6 +2055,36 @@
       "path": "src/game/bandage_visibility.cpp",
       "sha256": "8f06dcb54c32c802189e477cab9fa11f138c6c0f793ebc78a5ca49d64a721f2a",
       "size": 3200
+    },
+    {
+      "category": "source",
+      "path": "src/game/campaign_cheats.cpp",
+      "sha256": "e3ed156c42ac2cf3c6556ec6dc349b564f7fd7b8ca5fa3280f10e4be8a4519f3",
+      "size": 3685
+    },
+    {
+      "category": "source",
+      "path": "src/game/campaign_ghost.h",
+      "sha256": "9a1cbf48192646f01b2a75d376edc3b827bb32caa4f6cd263964345f7dfb2a70",
+      "size": 1037
+    },
+    {
+      "category": "source",
+      "path": "src/game/campaign_infinite.h",
+      "sha256": "35c7f3f5772db3a408a80f183eeb370a1b5d5213a21664568cc481e07847e879",
+      "size": 764
+    },
+    {
+      "category": "source",
+      "path": "src/game/campaign_inventory.h",
+      "sha256": "92538b28bd63dea0ac6daec003145caa15239dedcd7dc1d9415156582c6f0fb3",
+      "size": 4103
+    },
+    {
+      "category": "source",
+      "path": "src/game/campaign_player.h",
+      "sha256": "9581f763db97ad9e612af331a0ee4727996fda330e08d40c20ebbcb64b4250d5",
+      "size": 2408
     },
     {
       "category": "source",
@@ -2210,8 +2270,8 @@
     {
       "category": "source",
       "path": "src/game/menu_mouse_hooks.cpp",
-      "sha256": "03f59780ef1e57d5e67c894555898943549e81d955eaea8d0ee70d3be03889e5",
-      "size": 60818
+      "sha256": "d6a29e81f9eee7329b4ffa90fc94b0e193e2bbce92d0aa2fb7fea5fadfd075d5",
+      "size": 61038
     },
     {
       "category": "source",
@@ -2253,8 +2313,8 @@
     {
       "category": "source",
       "path": "src/game/options_bridge.cpp",
-      "sha256": "1d8acc684e22de54b1b10b908540df71ff82cd2d080a6084b804ccc60a92abba",
-      "size": 40283
+      "sha256": "f8af2b727dbf0928435e684738eeccd66fcc4b1c2adc844859037223ec5fa55f",
+      "size": 41254
     },
     {
       "category": "source",
@@ -2277,8 +2337,8 @@
     {
       "category": "source",
       "path": "src/game/prompt_hooks.cpp",
-      "sha256": "31ec6c9092ae952832f8ee2c165ca16666ac6c2f5b6ac1bde871e12c3d106e89",
-      "size": 65839
+      "sha256": "39754f7be79323321d704eb4a0d8ce9d8f411864525087e8d18aad11ca72f9d9",
+      "size": 63720
     },
     {
       "category": "source",
@@ -2295,8 +2355,8 @@
     {
       "category": "source",
       "path": "src/game/save_hooks.cpp",
-      "sha256": "0f5a2a2fbc7604e5ab37d794e288ea3511aac34d1699f7fbf5470f39d4184a2b",
-      "size": 20710
+      "sha256": "ec968e9791a79db50a4161775724e546f31641ccb271c2bd84c5056e47781407",
+      "size": 19340
     },
     {
       "category": "source",
@@ -2422,14 +2482,14 @@
     {
       "category": "source",
       "path": "src/game/view_cinematic_hooks.cpp",
-      "sha256": "ed9ceb477c99a624105d7394943fd76a4b2cb2e1d9c87ec844fbd808e0796cea",
-      "size": 9850
+      "sha256": "2e3db9050fec2762b364290280727d8a65de96a3689ed3a4cc4b8e00face5367",
+      "size": 10740
     },
     {
       "category": "source",
       "path": "src/game/view_cinematic_hooks.h",
-      "sha256": "b0e57ebb1323f54d9420e719b02e55dd08fc6984d0d25ff562c69026806c0a5b",
-      "size": 273
+      "sha256": "fc4ed00b4bb47f9cbce9549620260fd8eeaf4805b0f769d849046b5766da4fda",
+      "size": 335
     },
     {
       "category": "source",
@@ -4018,6 +4078,12 @@
     },
     {
       "category": "source",
+      "path": "tools/test_campaign_cheats.cpp",
+      "sha256": "c88b0d04633c39018f857a8dcdb03e7ff408a5620b24036e392bd9b5c7bf36de",
+      "size": 18344
+    },
+    {
+      "category": "source",
       "path": "tools/test_capture_mesh.cpp",
       "sha256": "ebc7918a7d32acfaf6d2bb2be5b7627c6294b37073a646c1a07ab85a71cfb1ad",
       "size": 5751
@@ -4037,14 +4103,14 @@
     {
       "category": "source",
       "path": "tools/test_content_flags.cpp",
-      "sha256": "6498de95a06f2cc6235bbd90e5b5038d071631fa0c78568e9e50935a88cf75c1",
-      "size": 4960
+      "sha256": "97c6db8964649ae531edeab56f7c3b14eb84f4f9a8cffb1e46fc816fc8f6ff7b",
+      "size": 4994
     },
     {
       "category": "source",
       "path": "tools/test_content_flags.py",
-      "sha256": "3c1fad74aaad2c98241a7ac3170b51ed80397d78ee4ef6844d15634561c321a5",
-      "size": 2765
+      "sha256": "557482a75433314e51162042e215c1acf1c70c136c4562b73111d1a002e58df2",
+      "size": 2845
     },
     {
       "category": "source",
@@ -4127,8 +4193,8 @@
     {
       "category": "source",
       "path": "tools/test_flashlight_shadows.cpp",
-      "sha256": "e697771effa82aa4fea4e38640d1a11a821e6f30d286480611fc4e05e91e393b",
-      "size": 16741
+      "sha256": "3b5703f6f22e92bf324805af4765e333cfaa86d1ef132a28aab22ebd0be88119",
+      "size": 17875
     },
     {
       "category": "source",
@@ -4205,8 +4271,8 @@
     {
       "category": "source",
       "path": "tools/test_keyboard_input.cpp",
-      "sha256": "9cd1942adb3b804d0de5ffb5496c8f7e28e5c2b3615c1b4c9bb63886cb556375",
-      "size": 139940
+      "sha256": "d889d30fb87f243166497ef167d0205b9fa4bde7a4e2012a07b1e54559dc5865",
+      "size": 140324
     },
     {
       "category": "source",
@@ -4229,8 +4295,8 @@
     {
       "category": "source",
       "path": "tools/test_linux_input.cpp",
-      "sha256": "348d82d1643adee8ee546e868b53a0450d3fe6905010a4ab12f8df548be0a0b8",
-      "size": 14067
+      "sha256": "b4aef7b0511c921304f0513289758c134b014f4d583b6a998dadec2615d17386",
+      "size": 14354
     },
     {
       "category": "source",
@@ -4295,8 +4361,8 @@
     {
       "category": "source",
       "path": "tools/test_native_menu_mouse.cpp",
-      "sha256": "7d2079b53d7c5934765fb0ee668791917d1bef032b246fd9dd973fcdda9f086e",
-      "size": 218698
+      "sha256": "d397ac570a0821964e01e45fe92ff063fd6143a20992692535f6abf1ac7056ae",
+      "size": 219471
     },
     {
       "category": "source",
@@ -4307,8 +4373,8 @@
     {
       "category": "source",
       "path": "tools/test_native_save_hooks.cpp",
-      "sha256": "0b5da055fd92c5abcb3854d9a9bd99961790d8d7a38b6534ea5b9d5cc4831261",
-      "size": 32827
+      "sha256": "6215c8a0b58075d1e60ec1e289d0d276db9c9149da067b983dacf17d0043b145",
+      "size": 32563
     },
     {
       "category": "source",
@@ -4331,8 +4397,8 @@
     {
       "category": "source",
       "path": "tools/test_options_bridge.cpp",
-      "sha256": "d9c3e2c7c8b06a9869fdd5f60ff5b469bc21431f1f1a6e9b56fad1a8114cb840",
-      "size": 73159
+      "sha256": "27dd6705ae6aeddd81781d5ac40a7f73f1414884f5ee5fa6e900bdd87deda45c",
+      "size": 76873
     },
     {
       "category": "source",
@@ -4469,8 +4535,8 @@
     {
       "category": "source",
       "path": "tools/test_settings_menu.cpp",
-      "sha256": "de3c8e41c265c71a14f5eeddeeb2e6e3f4ca55cf4b94ef152e226349377646d0",
-      "size": 176933
+      "sha256": "ed6904b5223ebe96685e6aedbd0be8c8a10582ac78e32e21373d394638fbd8a2",
+      "size": 180451
     },
     {
       "category": "source",
@@ -4505,8 +4571,8 @@
     {
       "category": "source",
       "path": "tools/test_shader_targets.cpp",
-      "sha256": "9f8334529b9dc671637b5f971bc914272879b684830c1c712ac8a40b8e508ca6",
-      "size": 4549
+      "sha256": "8094c40599295d21d251fbc2b252cc8bda7e5ba8309cd8fd57321c4edff08e46",
+      "size": 4792
     },
     {
       "category": "source",
@@ -4583,8 +4649,8 @@
     {
       "category": "source",
       "path": "tools/test_view_cinematics.cpp",
-      "sha256": "8800e2bf93e1dc9511c75d959214c13fdb22f38656bc1ddfca0c57595ad0b69c",
-      "size": 19885
+      "sha256": "be3f6c053c3524daf4d35eae285bd894f03eb0a81b7fe7fed91d161dbe9158c6",
+      "size": 21676
     },
     {
       "category": "source",
@@ -4795,6 +4861,12 @@
       "path": "tools/verify_bloom_scale.cmd",
       "sha256": "93e8a84cf64eb83cc388503314ebcf1ea8ae56ef1cec695490c002e386a0fa37",
       "size": 738
+    },
+    {
+      "category": "source",
+      "path": "tools/verify_campaign_cheats.cmd",
+      "sha256": "9fc8831b4251995480bf5cb2e5c1f5dc7422ccab5ba23cbeb411ea745edfa851",
+      "size": 725
     },
     {
       "category": "source",

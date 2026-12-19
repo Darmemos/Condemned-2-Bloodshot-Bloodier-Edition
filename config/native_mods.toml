@@ -1,0 +1,5 @@
+# TU 0x201. The ModName record is still in r5 before the inventory routine drops it.
+[[hook]]
+at = 0x824F0C40
+call = "CampaignGrantMod"
+regs = ["r3", "r4", "r5", "r23"]

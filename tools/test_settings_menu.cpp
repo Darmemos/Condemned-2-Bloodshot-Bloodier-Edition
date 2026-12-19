@@ -1006,6 +1006,46 @@ int main() {
     Check(browse_preview&&native_visible&&!opened,"second Back is left to native category navigation instead of consumed by host preview");
     PreviewPcSettings(3,false);frame();frame();Check(page==3&&!settings_open&&!save_calls,"native category movement switches new previews without activation or persistence");
     SetNativeOptionsVisible(false);frame();frame();Check(!browse_preview&&!PcSettingsDrawReady(),"native Options teardown removes the preview too");
+    for(bool in_main:{false,true}) {
+        Reset();Close();
+        // A stale campaign snapshot must not expose Cheats on the main menu.
+        if(in_main)native_options::Publish(GetNativeOptionsState().generation,{},0x37000);
+        Check(!PreviewPcSettings(5,in_main)&&!OpenPcSettings(5,in_main),"Cheats cannot preview or open outside a campaign pause");
+        Check(OpenPcSettings(1,in_main),"open Controls outside a campaign pause");
+        clock_ms=opened_at+1000;frame();frame();frame();click(700,in_main?208:218);
+        Check(native_draft.invert_y&&!save_calls,"first Controls row stays Invert Y in main and non-campaign menus");
+    }
+    Reset();Close();
+    native_options::Publish(GetNativeOptionsState().generation,{},0x37000);
+    Check(OpenPcSettings(1,false),"open campaign Controls");
+    clock_ms=opened_at+1000;frame();frame();frame();click(700,218);frame();frame();
+    Check(page==1&&native_draft.invert_y&&!GetCampaignCheats().god,"campaign Controls starts with Invert Y too");
+    Close();
+    Check(PreviewPcSettings(5,false)&&page==5&&!opened&&browse_preview,"campaign Cheats has its own category preview");
+    frame();frame();
+    ResetCampaignCheats();
+    Check(!ActivatePcSettings(false),"an expired campaign preview cannot activate Cheats");
+    frame();
+    Check(!PcSettingsDrawReady(),"an expired campaign preview disappears");
+    native_options::Publish(GetNativeOptionsState().generation,{},0x37000);
+    Check(OpenPcSettings(5,false)&&native_generation==GetNativeOptionsState().generation,"open Cheats directly from Options");
+    clock_ms=opened_at+1000;frame();frame();frame();
+    for(int i=0;i<9;++i)click(700,215+34*i);
+    const auto all_cheats=[] {
+        const auto c=GetCampaignCheats();
+        return c.god&&c.infinite&&c.ghost&&c.health&&c.ammo&&c.armor&&c.weapons&&c.gear&&c.mods;
+    };
+    Check(all_cheats(),"all nine campaign choices toggle through the real rows");
+    for(int i=3;i<9;++i)click(700,215+34*i);
+    Check(GetCampaignCheats().god&&!GetCampaignCheats().Pending(),"cancel all one-shot requests independently before resuming");
+    click(266,674);click(468,674);
+    Check(status.empty()&&!save_calls&&!GetNativeOptionsState().pending,"Cheats has no Apply or Reset actions");
+    io.AddKeyEvent(ImGuiKey_Escape,true);frame();io.AddKeyEvent(ImGuiKey_Escape,false);frame();
+    Check(!opened&&browse_preview&&page==5&&GetCampaignCheats().god&&!settings_open&&!save_calls&&SameLive(initial_live)&&TakeNative().kind==native_options::CommandKind::None,
+          "one Back returns to Cheats category preview without saving or losing God mode");
+    Check(ActivatePcSettings(false),"reopen Cheats from preview");
+    ResetCampaignCheats();frame();
+    Check(!opened&&!settings_open&&!PcSettingsDrawReady(),"loss of campaign eligibility while editing closes Cheats and releases input");
     Reset();Close();Check(OpenPcSettings(1,false),"native Controls category opens unified controller and keyboard page");
     clock_ms=opened_at+1000;binding_windows.clear();frame();frame();frame();
     Check(!binding_windows.empty()&&body_window()&&body_window()->ScrollMax.y>0&&
@@ -1297,8 +1337,10 @@ int main() {
     const ViewShape view_shapes[] = {{1024,768,.8f,0,96}, {1280,720,1,0,0},
                                      {1720,720,1,220,0}, {1920,1080,1.5f,0,0}};
     for(const bool in_main : {false,true}) for(const auto shape:view_shapes) {
-        for(const auto category : {3,0,1,4,6,7,8}) {
+        for(const auto category : {3,0,1,4,5,6,7,8}) {
+            if(category==5&&in_main)continue;
             Reset();page=category;graphics_section=4;main_menu=in_main;
+            if(category==5)native_options::Publish(GetNativeOptionsState().generation,{},0x37000);
             if(category==6){page=0;graphics_section=0;}
             if(category==7){page=0;graphics_section=4;draft.hdr=true;gpu::test_hdr_state=gpu::HdrState::Active;}
             if(category==8){page=0;graphics_section=4;draft.renderer=app::Renderer::Vulkan;gpu::test_renderer=app::Renderer::Vulkan;}
@@ -1375,6 +1417,7 @@ int main() {
         io.DisplaySize={1280,720};io.AddMousePosEvent(-100,-100);
         io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard|ImGuiConfigFlags_NavEnableGamepad;
         physical_settings_pad.connected=true;test_prompt_device=PromptDevice::Controller;
+        if(category==5)native_options::Publish(GetNativeOptionsState().generation,{},0x37000);
         Check(OpenPcSettings(category,in_main),"controller opens the native category's custom page");
         clock_ms=opened_at+1000;frame();frame();frame();frame();
     };
@@ -1383,6 +1426,14 @@ int main() {
         if(GImGui->NavId!=target)std::fprintf(stderr,"navigation page=%d section=%d target=%08x actual=%08x dir=%x window=%s\n",page,graphics_section,target,GImGui->NavId,direction,GImGui->NavWindow?GImGui->NavWindow->Name:"none");
         Check(GImGui->NavId==target,"controller navigation reaches the requested real control");
     };
+    pad_open(5);
+    pad_press(input::kA);
+    for(int i=1;i<9;++i){
+        pad_press(input::kDpadDown);pad_press(i%2?input::kDpadRight:input::kA);
+    }
+    Check(all_cheats(),"controller reaches and toggles all nine Cheats rows");
+    pad_press(input::kB);
+    Check(!opened&&browse_preview&&page==5&&!save_calls,"controller B returns directly to Cheats preview");
     for (const bool in_main : {false, true}) {
         pad_open(1,in_main);
         app::test_system_language=app::kSpanish;

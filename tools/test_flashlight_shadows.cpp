@@ -157,7 +157,34 @@ void Collect(uint32_t light){
     ctx.r[4]=model;Check(!SkipFlashlightSelfShadow(ctx,kernel::g_base),"other passes preserve body shadow");
 }
 void Run(){PPCContext ctx{};ctx.r[3]=owner;ctx.r[1]=frame;auto before=original;sub_823DF4A0(ctx,kernel::g_base);Check(original==before+1,"native update exactly once");Check(!std::memcmp(&ctx,&output,sizeof(ctx)),"native returned CPU context preserved");}
+void CheckDepthOnlyCasters(){
+    gpu::SpotShadow shadow{};
+    gpu::ShaderInfo ps{};
+    ps.textures.push_back({});
+    Check(!shadow.DepthOnlyCaster(ps,0),"ordinary draws retain pixel shading");
+    shadow.phase=1;
+    Check(!shadow.DepthOnlyCaster(ps,0),"no map without a submission");
+    shadow.id=1;
+    for(unsigned cc=0;cc<16;++cc)
+        Check(shadow.DepthOnlyCaster(ps,cc)==(cc<8||cc==15),"only disabled or always-pass alpha tests allow depth only");
+    for(int slot:{0,1}){
+        shadow.cutout_fetch=slot;
+        Check(!shadow.DepthOnlyCaster(ps,0),"diffuse cutouts retain clipping");
+    }
+    shadow.cutout_fetch=-1;
+    for(bool* flag:{&ps.kills,&ps.writes_depth,&ps.memexport,&shadow.exclude}){
+        *flag=true;
+        Check(!shadow.DepthOnlyCaster(ps,0),"side effects and excluded models preserve the original path");
+        *flag=false;
+    }
+    ps.unknown=1;
+    Check(!shadow.DepthOnlyCaster(ps,0),"unrecognized instructions retain pixel shading");
+    ps.unknown=0;
+    shadow.phase=2;
+    Check(!shadow.DepthOnlyCaster(ps,0),"flashlight receivers retain pixel shading");
+}
 int main(){
+    CheckDepthOnlyCasters();
     kernel::g_base=static_cast<uint8_t*>(VirtualAlloc(nullptr,0x100000000ull,MEM_RESERVE,PAGE_NOACCESS));Check(kernel::g_base,"reserve");
     for(auto p:pages)Check(VirtualAlloc(kernel::g_base+p,4096,MEM_COMMIT,PAGE_READWRITE)!=nullptr,"commit");
     kernel::W32(owner+4,0x7654);kernel::W32(0x829343AC,manager);kernel::W32(manager+604,0x7654);

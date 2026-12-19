@@ -1,4 +1,5 @@
 #include "options_bridge.h"
+#include "campaign_player.h"
 #include "common/native_options.h"
 #include "common/settings_menu.h"
 #include "common/save_history.h"
@@ -16,9 +17,9 @@ namespace condemned2 {
 namespace {
 using gfx::Movie;
 using gfx::Value;
-constexpr std::array labels{"Audio","Graphics","Controls","Saves"};
-constexpr std::array frames{"audio","video","controls","device"};
-constexpr std::array pages{3,0,1,4};
+constexpr std::array labels{"Audio","Graphics","Controls","Saves","Cheats"};
+constexpr std::array frames{"audio","video","controls","device","inactive"};
+constexpr std::array pages{3,0,1,4,5};
 struct SaveHandoff {
     native_options::Command command;
     uint32_t movie=0;
@@ -105,71 +106,101 @@ bool Installed(Movie& movie,const std::string& option) {
     return Boolean(movie,option+"._c2PcReady")&&Exists(movie,option+"._c2PcMenu");
 }
 int Focus(Movie& movie,const std::string& option) {
-    double focus;if(!Installed(movie,option)||!movie.Number(option+"._c2PcFocus",focus)||focus<0||focus>3||focus!=std::floor(focus))return -1;
+    double focus;if(!Installed(movie,option)||!movie.Number(option+"._c2PcFocus",focus)||focus<0||focus>=pages.size()||focus!=std::floor(focus))return -1;
     return int(focus);
 }
-bool Install(Movie& movie,const std::string& option) {
-    double tries=0;movie.Number(option+"._c2PcAttempts",tries);
-    if(tries>=3||!movie.Set(option+"._c2PcAttempts",Value::Number(tries+1)))return false;
-    const std::string source=option+".mainOptionsMenu_MC",active=option+".mainMenu_MC",clone=option+"._c2PcMenu";
+bool Install(Movie& movie,const std::string& option,bool cheats=false) {
+    const auto attempts=option+(cheats?"._c2CheatAttempts":"._c2PcAttempts");
+    double tries=0;movie.Number(attempts,tries);
+    if(tries>=3||!movie.Set(attempts,Value::Number(tries+1)))return false;
+    const std::string name=cheats?"_c2PcCheats":"_c2PcMenu";
+    const std::string source=option+".mainOptionsMenu_MC",active=option+".mainMenu_MC",clone=option+'.'+name;
     Value depth,attached;double x,y,xs,ys,rotation;
     bool ok=Exists(movie,source)&&Exists(movie,active)&&movie.Number(active+"._x",x)&&movie.Number(active+"._y",y)&&
         movie.Number(active+"._xscale",xs)&&movie.Number(active+"._yscale",ys)&&movie.Number(active+"._rotation",rotation)&&
         movie.Invoke(option+".getNextHighestDepth",{},&depth)&&depth.type==3&&std::isfinite(depth.number)&&depth.number>=0&&depth.number<=1048575&&
-        movie.Invoke(source+".duplicateMovieClip",{Value::String("_c2PcMenu"),depth},&attached)&&attached.type==4&&
-        (attached.text.starts_with("_root.")||attached.text.starts_with("_level0."))&&attached.text.ends_with("._c2PcMenu");
+        movie.Invoke(source+".duplicateMovieClip",{Value::String(name),depth},&attached)&&attached.type==4&&
+        (attached.text.starts_with("_root.")||attached.text.starts_with("_level0."))&&attached.text.ends_with('.'+name);
     std::string failure="clone";
     if(ok){
-        // Reuse all four authored rows at the active native strip's transform.
-        // Keep the original objects alive for their settings/save lifecycle.
+        // Sprite 131 has four rows. Place the extra strip's first row one
+        // authored interval below Saves (167.05 + 52.50 - 9.50).
+        if(cheats){
+            const double shift=210.05*ys/100,angle=rotation*3.141592653589793/180;
+            x-=std::sin(angle)*shift;y+=std::cos(angle)*shift;
+        }
         ok=movie.Set(clone+"._visible",Value::Bool(false))&&movie.Set(clone+"._x",Value::Number(x))&&
             movie.Set(clone+"._y",Value::Number(y))&&movie.Set(clone+"._xscale",Value::Number(xs))&&
             movie.Set(clone+"._yscale",Value::Number(ys))&&movie.Set(clone+"._rotation",Value::Number(rotation))&&
             movie.Invoke(clone+".gotoAndStop",{Value::String("inactive")});
-        for(unsigned i=0;ok&&i<8;++i){
-            Value field;std::string text;const unsigned authored_depth=33+i;failure="label depth"+std::to_string(authored_depth);
-            ok=movie.Invoke(clone+".getInstanceAtDepth",{Value::Number(int(authored_depth)-16384)},&field)&&field.type==4&&
-                field.text.starts_with(attached.text+'.')&&field.text.size()>attached.text.size()+1&&
-                movie.Set(field.text+".text",Value::String(UiText(labels[i%4],NativeTextLanguage())))&&movie.Text(field.text+".text",text)&&text==UiText(labels[i%4],NativeTextLanguage());
-            if(!ok)LOGR("native options: category text unavailable depth=%u type=%u path=%s",authored_depth,field.type,field.text.c_str());
+        const auto child=[&](int depth,Value& field){
+            failure="child depth"+std::to_string(depth);
+            return movie.Invoke(clone+".getInstanceAtDepth",{Value::Number(depth-16384)},&field)&&field.type==4&&
+                field.text.starts_with(attached.text+'.')&&field.text.size()>attached.text.size()+1;
+        };
+        if(cheats)for(int depth:{7,13,19}){
+            Value body;ok=ok&&child(depth,body)&&movie.Set(body.text+"._visible",Value::Bool(false));
         }
-        ok=ok&&movie.Set(option+"._c2PcFocus",Value::Number(0))&&movie.Set(option+"._c2PcReady",Value::Bool(true))&&
-            movie.Set(clone+"._visible",Value::Bool(true));
+        for(unsigned i=0;ok&&i<8;++i){
+            Value field;std::string text;
+            ok=child(33+i,field);
+            if(cheats&&i%4)ok=ok&&movie.Set(field.text+"._visible",Value::Bool(false));
+            else {
+                const auto caption=UiText(labels[cheats?4:i%4],NativeTextLanguage());
+                ok=ok&&movie.Set(field.text+".text",Value::String(caption))&&movie.Text(field.text+".text",text)&&text==caption;
+            }
+            if(!ok)LOGR("native options: category text unavailable depth=%u type=%u path=%s",33+i,field.type,field.text.c_str());
+        }
+        if(!cheats)ok=ok&&movie.Set(option+"._c2PcFocus",Value::Number(0))&&movie.Set(option+"._c2PcReady",Value::Bool(true));
+        ok=ok&&movie.Set(clone+"._visible",Value::Bool(true));
     }
-    if(!ok){movie.Set(option+"._c2PcReady",Value::Bool(false));
+    if(!ok){if(!cheats)movie.Set(option+"._c2PcReady",Value::Bool(false));
         if(Exists(movie,clone)){movie.Set(clone+"._visible",Value::Bool(false));movie.Invoke(clone+".removeMovieClip",{});}
         LOGR("native options: category installation deferred at %s attempt=%.0f",failure.c_str(),tries+1);return false;}
-    LOGR("native options: unified Audio/Graphics/Controls/Saves wrapper=%08X",movie.Object());return true;
+    LOGR("native options: unified %s wrapper=%08X",cheats?"Cheats":"Audio/Graphics/Controls/Saves",movie.Object());return true;
 }
 bool SavesEnabled(Movie& movie,const NativeOptionsState& state) {
     if(state.main_menu)return true;
     Value multi;
     return movie.Get("_root.player.objMonolithPlayer.IsMultiplayerGame",multi)&&multi.type==2&&!multi.number;
 }
-void Highlight(Movie& movie,const NativeOptionsState& state) {
-    const auto option=Option(state);const int focus=Focus(movie,option);if(focus<0)return;
+bool CampaignMenu(Movie& movie,const NativeOptionsState& state) {
+    return !state.main_menu&&state.ready&&GetCampaignCheats().player&&SavesEnabled(movie,state);
+}
+int CategoryCount(Movie& movie,const NativeOptionsState& state) {
+    if(!SavesEnabled(movie,state))return 3;
+    return CampaignMenu(movie,state)&&movie.Visible(Option(state)+"._c2PcCheats")?5:4;
+}
+void HighlightStrip(Movie& movie,const std::string& option,int focus,bool cheats,bool saves) {
     // GFx returns the canonical display-list path, not the c_options alias.
+    const std::string suffix=cheats?"._c2PcCheats":"._c2PcMenu",strip=option+suffix;
     std::string clone;
-    const bool valid_clone=movie.Text(option+"._c2PcMenu",clone)&&
-        (clone.starts_with("_root.")||clone.starts_with("_level0."))&&clone.ends_with("._c2PcMenu");
+    const bool valid_clone=movie.Text(strip,clone)&&
+        (clone.starts_with("_root.")||clone.starts_with("_level0."))&&clone.ends_with(suffix);
     // Refresh our literal captions too; native database refresh handles only # tokens.
-    for(unsigned i=0;i<8;++i){
+    for(unsigned i=0;i<8;i+=cheats?4:1){
         Value field;std::string text;
-        if(movie.Invoke(option+"._c2PcMenu.getInstanceAtDepth",{Value::Number(int(33+i)-16384)},&field)&&field.type==4&&
+        if(movie.Invoke(strip+".getInstanceAtDepth",{Value::Number(int(33+i)-16384)},&field)&&field.type==4&&
            valid_clone&&field.text.starts_with(clone+".")){
-            const char* caption=UiText(labels[i%4],NativeTextLanguage());
+            const char* caption=UiText(labels[cheats?4:i%4],NativeTextLanguage());
             if(movie.Text(field.text+".text",text)&&text!=caption)movie.Set(field.text+".text",Value::String(caption));
+            if(!cheats&&i%4==3)movie.Set(field.text+"._alpha",Value::Number(saves?100:30));
         }
     }
     std::string previous;
-    if(!movie.Text(option+"._c2PcHighlight",previous)||previous!=frames[focus])
-        if(movie.Invoke(option+"._c2PcMenu.gotoAndStop",{Value::String(frames[focus])}))movie.Set(option+"._c2PcHighlight",Value::String(frames[focus]));
-    for(int depth:{36,40}) {
-        Value field;
-        if(movie.Invoke(option+"._c2PcMenu.getInstanceAtDepth",{Value::Number(depth-16384)},&field)&&field.type==4&&
-           valid_clone&&field.text.starts_with(clone+"."))
-            movie.Set(field.text+"._alpha",Value::Number(SavesEnabled(movie,state)?100:30));
+    const auto frame=cheats?(focus==4?"audio":"inactive"):frames[focus];
+    if(!movie.Text(strip+"._c2PcHighlight",previous)||previous!=frame)
+        if(movie.Invoke(strip+".gotoAndStop",{Value::String(frame)}))movie.Set(strip+"._c2PcHighlight",Value::String(frame));
+}
+void Highlight(Movie& movie,const NativeOptionsState& state) {
+    const auto option=Option(state);int focus=Focus(movie,option);if(focus<0)return;
+    const int count=CategoryCount(movie,state);
+    if(focus>=count){
+        if(!movie.Set(option+"._c2PcFocus",Value::Number(0)))return;
+        focus=0;
     }
+    HighlightStrip(movie,option,focus,false,count>=4);
+    if(count==5)HighlightStrip(movie,option,focus,true,true);
     const std::string prompt=state.main_menu?"_root.c_Prompts":"_root.player.c_Prompts";
     if(Exists(movie,prompt)&&Exists(movie,prompt+".m_RootObject")&&Exists(movie,prompt+".m_RootObject.toolTip")){
         std::string text;const std::string source=std::string("Configure ")+labels[focus]+".";
@@ -233,10 +264,13 @@ void TraceValues(const char* action,uint64_t id,const NativeOptionsValues& v) {
     LOGR("native options: %s id=%llu sound_fx=%.6f music=%.6f speech=%.6f gamma=%.6f look_speed=%.6f invert_y=%u crosshairs=%u subtitles=%u vibration=%u control_scheme=%u text_language=%u",
         action,static_cast<unsigned long long>(id),v.sound_fx,v.music,v.speech,v.gamma,v.look_speed,v.invert_y,v.crosshairs,v.subtitles,v.vibration,v.control_scheme,v.text_language);
 }
+bool CanReload(Movie& movie,bool main);
 bool Capture(Movie& movie,const NativeOptionsState& state) {
     NativeOptionsValues values;std::string failure;
     if(ReadSettings(movie,Option(state),values,failure)){
-        native_options::Publish(state.generation,values);TraceValues("captured",state.generation,values);return true;}
+        const uint32_t player=state.main_menu?0:campaign::Player();
+        native_options::Publish(state.generation,values,player&&CanReload(movie,false)?player:0);
+        TraceValues("captured",state.generation,values);return true;}
     static uint64_t failed_generation=0;static unsigned failures=0;
     if(failed_generation!=state.generation){failed_generation=state.generation;failures=0;}
     if(failures++<3)LOGR("native options: snapshot unavailable generation=%llu field=%s",static_cast<unsigned long long>(state.generation),failure.c_str());
@@ -351,14 +385,6 @@ void CaptureSaves(Movie& movie,const NativeOptionsState& state) {
     }
     if(error.empty())error=history.error;
     const bool can_save=CanSaveNow(movie,state.main_menu);
-    if(diag::Enabled()&&!state.main_menu){
-        Value callback;const bool invoked=movie.Invoke("_root.player.objMonolithSave.CanSaveGame",{Value::Number(1)},&callback);
-        LOGR("native saves: eligibility available=%u story=%u native=%u callback_invoked=%u callback_type=%u callback_value=%g",can_save,reloadable,NativeSaveAllowed(movie),invoked,callback.type,callback.number);
-        Value multi,challenge;const bool owner=Exists(movie,"_root.player.objMonolithPlayer");
-        const bool multi_get=movie.Get("_root.player.objMonolithPlayer.IsMultiplayerGame",multi);
-        const bool challenge_invoke=movie.Invoke("_root.player.objMonolithPlayer.IsInChallengeMode",{},&challenge);
-        LOGR("native saves: mode owner=%u multiplayer_get=%u type=%u value=%g challenge_invoke=%u type=%u value=%g",owner,multi_get,multi.type,multi.number,challenge_invoke,challenge.type,challenge.number);
-    }
     native_options::PublishSaves(state.generation,std::move(entries),record,error,true,can_save,
         state.main_menu?"Save now is available while playing.":can_save?"":"Saving is unavailable during this action. Return to gameplay and try again.");
     LOGR("native saves: catalog generation=%llu checkpoint=%u mission=%.0f",static_cast<unsigned long long>(state.generation),!record.empty(),mission);
@@ -439,8 +465,8 @@ bool NativeMergedOptionsReady(gfx::Movie& movie) {
     const auto state=GetNativeOptionsState();return state.ready&&!state.suspended&&Active(movie,state)&&!Modal(movie,state)&&InputAllowed(movie,state)&&PresentationReady(movie,state)&&Installed(movie,Option(state));
 }
 bool FocusNativePcOption(gfx::Movie& movie,int index) {
-    const auto state=GetNativeOptionsState();if(index<0||index>3||!Active(movie,state)||Modal(movie,state)||!InputAllowed(movie,state)||!PresentationReady(movie,state))return false;
-    if(index==3&&!SavesEnabled(movie,state))return false;
+    const auto state=GetNativeOptionsState();if(index<0||!Active(movie,state)||Modal(movie,state)||!InputAllowed(movie,state)||!PresentationReady(movie,state))return false;
+    if(index>=CategoryCount(movie,state))return false;
     const auto option=Option(state);if(!Installed(movie,option))return false;
     const int previous=Focus(movie,option);
     double mode;if(!movie.Number(option+".generalFocus",mode)||mode!=0||!movie.Set(option+"._c2PcFocus",Value::Number(index)))return false;
@@ -454,9 +480,9 @@ bool HandleNativeOptionsKey(gfx::Movie& movie,uint32_t key) {
     double mode;if(!movie.Number(option+".generalFocus",mode)||mode!=0)return false;
     const int focus=Focus(movie,option);if(focus<0)return false;
     if(!PresentationReady(movie,state))return key==13||key==38||key==40;
-    if(key==13){if(focus==3&&!SavesEnabled(movie,state))return true;const bool opened=ActivatePcSettings();LOGR("native options: editing category=%s opened=%u",labels[focus],opened);return true;}
+    const int count=CategoryCount(movie,state);
+    if(key==13){if(focus>=count)return true;const bool opened=ActivatePcSettings();LOGR("native options: editing category=%s opened=%u",labels[focus],opened);return true;}
     if(key!=38&&key!=40)return false; // Native Back retains its exit animation/save path.
-    const int count=SavesEnabled(movie,state)?4:3;
     if(FocusNativePcOption(movie,(focus+(key==38?count-1:1))%count))movie.Invoke(option+".m_AudioManager.playKitFocusSnd",{});
     return true;
 }
@@ -468,6 +494,15 @@ OptionsDrawScope::OptionsDrawScope(gfx::Movie& target,bool) : movie(target) {
     if(!suspended&&!state.ready){suspended=!Capture(movie,state);state=GetNativeOptionsState();}
     const auto option=Option(state);
     if(!suspended&&!Installed(movie,option))Install(movie,option);
+    if(!suspended&&!state.main_menu&&Installed(movie,option)){
+        const auto extra=option+"._c2PcCheats";
+        if(CampaignMenu(movie,state)){
+            if(!Exists(movie,extra))Install(movie,option,true);
+        }else if(Exists(movie,extra)){
+            movie.Set(extra+"._visible",Value::Bool(false));
+            movie.Invoke(extra+".removeMovieClip",{});
+        }
+    }
     suspended=suspended||!PresentationReady(movie,state);
     native_options::Suspend(state.generation,suspended);SetPcSettingsSuspended(suspended);
     static uint64_t last_generation=0;static bool last_ready=false;

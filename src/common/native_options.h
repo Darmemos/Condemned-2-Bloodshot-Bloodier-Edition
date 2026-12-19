@@ -24,6 +24,22 @@ uint64_t RequestNativeOptionsApply(uint64_t generation, const NativeOptionsValue
 uint64_t RequestNativeOptionsExit(uint64_t generation);
 bool ValidateNativeOptions(const NativeOptionsValues& values);
 
+// Session only. Grants and refills are consumed once by the local simulation.
+enum class CampaignCheat { GodMode, InfiniteAmmo, Ghost, Health, Ammo, Armor, Weapons, Gear, Mods };
+struct CampaignCheats {
+    uint32_t player = 0;
+    bool god = false, infinite = false, ghost = false;
+    bool health = false, ammo = false, armor = false, weapons = false, gear = false, mods = false;
+    float armor_points = 0;
+    bool Pending() const { return health || ammo || armor || weapons || gear || mods; }
+};
+CampaignCheats GetCampaignCheats();
+bool ToggleCampaignCheat(uint64_t generation, CampaignCheat cheat);
+CampaignCheats TakeCampaignRefills();
+void RefillCampaignArmor(uint32_t player);
+double AbsorbCampaignDamage(uint32_t player,double damage);
+void ResetCampaignCheats();
+
 struct NativeSaveEntry {
     uint32_t id = 0; // 0 selects the exact native checkpoint.
     std::string label, detail;
@@ -66,7 +82,7 @@ struct Command { CommandKind kind = CommandKind::None; uint64_t generation = 0, 
 void Begin(uint32_t movie, bool main_menu);
 void End(uint32_t movie);
 uint32_t Movie();
-void Publish(uint64_t generation, const NativeOptionsValues& values);
+void Publish(uint64_t generation, const NativeOptionsValues& values, uint32_t campaign_player = 0);
 void PublishSaves(uint64_t generation,std::vector<NativeSaveEntry> entries,std::string record,std::string error = {},bool ready = true,
                   bool can_save = false,std::string save_unavailable = {});
 void Suspend(uint64_t generation, bool suspended);

@@ -1,8 +1,10 @@
 # Native Linux build
 
-Version 0.4.3 is **experimental**. It adds flashlight shadows, a fallback for two missing .44/.38 firing sounds in Practice, campaign and multiplayer, and a fix for a floating Thug3 bandage. Ambient occlusion, HDR and Flashlight shadows default to Off. Linux runs the Direct3D 12 renderer through vkd3d and Vulkan. The graphics API selector is available only on Windows.
+Version 0.4.4 is **experimental**. You can now move the mouse while Detective Mode shows evidence choices. Use W and S to change the highlighted answer and E to select it. During a single-player mission, open **Pause → Options → Cheats** for nine campaign-only options. Back up your save before using inventory grants.
 
-The fallback uses your original game data only when a sound request fails. It adds no new multiplayer items or actions. See the [0.4.3 release notes](../docs/RELEASE_NOTES_0.4.3.md) for the shared changes and testing limits.
+Linux runs the Direct3D 12 renderer through vkd3d and Vulkan. The graphics API selector is available only on Windows.
+
+See the [0.4.4 release notes](../docs/RELEASE_NOTES_0.4.4.md) for changes and testing limits.
 
 The Linux target runs the game as x86-64 ELF code. SDL3 supplies the window and input, FAudio supplies audio, and the existing renderer uses the native vkd3d Vulkan library. Wine and the Proton runtime are not needed.
 
@@ -12,9 +14,9 @@ Run `BloodierEdition.sh` in the assembled Linux package. The package includes it
 
 Place your supported ISO or complete original extracted disc folder and matching title update in the package's `assets` folder, or select them in the launcher. Use **Choose game folder** for a disc root containing **default.xex**, `Layer*.Arch*` files and every expected manifest file, including **$systemupdate**. Preparation verifies and extracts or copies the disc, applies the update, compiles native game code, prepares translated shaders, then validates the completed installation. Keep the entire package together when moving it. Settings, saves, logs and caches remain beside the game.
 
-Use **Condemned2-BloodierEdition-0.4.3-Linux-experimental.tar.gz**. Apply local packages manually. Public 0.4.1 also requires a manual package update because its updater rejects `recomplauncher.json` before replacing anything. Do not remove the file or disable validation. A 0.4.2 or newer launcher can offer **Install update** for compatible releases after publication.
+Use **Condemned2-BloodierEdition-0.4.4-Linux-experimental.tar.gz**. Apply local packages manually. Public 0.4.1 also requires a manual package update because its updater rejects `recomplauncher.json` before replacing anything. Do not remove the file or disable validation. A 0.4.2 or newer launcher can offer **Install update** for compatible releases after publication.
 
-Quit the game, close the launcher, and back up **hdd/** and **settings.toml**. Extract the archive's top-level folder **contents over the existing Linux installation**, replacing package files and preserving executable permissions, then run **Prepare game**. Do not nest the versioned folder or mirror/delete the existing installation. Leave saves, settings, **assets**, and installation state in place. Preparation verifies and reuses installed retail data, then rebuilds shaders and game code. Missing or corrupt installed data, or a changed source selection, requires your supported ISO or complete extracted disc folder and matching title update. Keep temporary space available for the download, backups and build output. Original source files and unknown user files remain untouched. If extraction was interrupted, repeat it with both applications closed. Preparation failures can be retried. See the [full upgrade guide](../docs/INSTALL.md#upgrading-to-043).
+Quit the game, close the launcher, and back up **hdd/** and **settings.toml**. Extract the archive's top-level folder **contents over the existing Linux installation**, replacing package files and preserving executable permissions, then run **Prepare game**. Do not nest the versioned folder or mirror/delete the existing installation. Leave saves, settings, **assets**, and installation state in place. Preparation verifies and reuses installed retail data, then rebuilds shaders and game code. Missing or corrupt installed data, or a changed source selection, requires your supported ISO or complete extracted disc folder and matching title update. Keep temporary space available for the download, backups and build output. Original source files and unknown user files remain untouched. If extraction was interrupted, repeat it with both applications closed. Preparation failures can be retried. See the [full upgrade guide](../docs/INSTALL.md#upgrading-to-044).
 
 Shader preparation compiles the translated game shaders. Driver-specific graphics pipelines are also cached as the game encounters them; preparation cannot eliminate every first-use pipeline cost on a different GPU.
 

@@ -1,0 +1,5 @@
+# TU 0x201. Both AI scans test the stimulus type here before accepting a target.
+[[hook]]
+at = 0x82749F38
+call = "CampaignGhost"
+regs = ["r10", "r27", "r31"]

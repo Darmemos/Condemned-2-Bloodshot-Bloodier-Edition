@@ -522,7 +522,12 @@ Target Options(Movie& movie, Point point, bool player, bool categories_only = fa
                 Target target{pc_menu + ".@depth" + std::to_string(37+i),{}, {},i};
                 target.options=option; target.option_tab=true; target.pc_option=i; return target;
             }
-        return {}; // Only the four unified categories are visible/selectable.
+        const auto cheats=option+"._c2PcCheats";
+        if(player&&AuthoredText(movie,point,cheats,"options",131,"",37)){
+            Target target{cheats+".@depth37",{}, {},4};
+            target.options=option;target.option_tab=true;target.pc_option=4;return target;
+        }
+        return {};
     }
     const std::string tabs = option + ".mainMenu_MC";
     if (!Shown(movie, tabs)) return {};

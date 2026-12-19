@@ -92,8 +92,6 @@ uint64_t CallGuest(PPCContext& ctx,uint32_t function,const uint32_t* args,size_t
     if(function==0x823540F8){Check(!storage_busy,"multiplayer never enters single-player save predicate");Check(count==3&&args[0]==manager&&args[1]==player&&args[2]==1,"native save availability retains original mode1 predicate");return save_allowed;}
     if(function==0x823544E8){Check(count==1&&args[0]==manager,"selected load retains original native load readiness predicate");return load_allowed;}
     if(function==0x8232D238){Check(count==0,"save availability retains native session-mode check");return storage_busy;}
-    if(function==0x826AF500){Check(count==0,"failed save diagnoses original authored game-rule predicate");return 1;}
-    if(function==0x82307340||function==0x823024A0){Check(count==1&&args[0]==player,"failed save diagnoses original player predicates");return 1;}
     if(function==0x82355D60){Check(count==5&&args[0]==manager&&args[1]==player&&args[2]==1&&args[3]==0&&args[4]==0x82091B4C,"current save uses exact native QuickSave mode/slot/empty-name arguments");++save_requests;return save_queued&&save_allowed&&!storage_busy;}
     Check(false,"unexpected native API");return 0;
 }

@@ -7,6 +7,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 
 PPC_EXTERN_FUNC(__imp__sub_82350658);
 
@@ -148,6 +149,21 @@ void FillMovie(PPCContext& ctx, unsigned quad_offset, unsigned width_offset, uns
         LOGR("cinematic view: path=%s mode=%s zoom=%u source=%ux%u target=%ux%u native_quad=(%.2f,%.2f,%.2f,%.2f) applied=%u",
              path,fill?"Fill":"Fit",zoom,source_width,source_height,width,height,original_x,original_y,original_width,original_height,unsigned(edit));
 }
+}
+
+// M01_LookOut_DO hides the attacker while M01_RealStupid_SA positions him.
+// Its one-second reveal lands after the camera has rolled up to face him.
+// Reveal at the end of the scripted fade-in, while still facing the ground.
+void TimeAlleyAttackerReveal(PPCContext& ctx,uint8_t*) {
+    constexpr char reveal[]="msg OAlley_Inferi (hidden 0)";
+    const uint32_t timer=uint32_t(ctx.r[4]);
+    if(!kernel::g_base || !Range(timer,104) || kernel::R32(timer)!=0x82036924 ||
+       ReadFloat(timer+4)!=1.f || kernel::R32(timer+96)!=sizeof(reveal)-1 ||
+       kernel::R32(timer+100)<sizeof(reveal)-1) return;
+    // The command at +76 uses heap storage for strings longer than 15 bytes.
+    const uint32_t command=kernel::R32(timer+80);
+    if(Range(command,sizeof(reveal)) && std::memcmp(kernel::g_base+command,reveal,sizeof(reveal))==0)
+        WriteFloat(timer+4,0.3f);
 }
 
 void ApplyFrontendMovieFill(PPCContext& ctx,uint8_t*) {

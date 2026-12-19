@@ -198,8 +198,8 @@ uint64_t CallGuest(PPCContext& context,uint32_t function,const uint32_t* args,si
     Abi(function==0x8221A2A0||function==0x8221A288||function==0x8221A8E0,"exact supplied TU GFx wrappers");
     Abi(args[0]==wrapper,"only owning Options movie is queried");
     std::string path=String(args[1]);
-    const std::string canonical="_level0.actual.sidebar._c2PcMenu";
-    if(path.starts_with(canonical+"."))path=option+"._c2PcMenu"+path.substr(canonical.size());
+    const std::string canonical="_level0.actual.sidebar";
+    if(path.starts_with(canonical+"._c2PcMenu.")||path.starts_with(canonical+"._c2PcCheats."))path=option+path.substr(canonical.size());
     calls.push_back(path);
     Abi(!path.starts_with("_root.unrelated"),"unvalidated clone/text paths are never traversed");
     Abi(missing.empty()||!path.starts_with(missing+'.'),"no property traversal through a missing intermediate object");
@@ -252,16 +252,17 @@ uint64_t CallGuest(PPCContext& context,uint32_t function,const uint32_t* args,si
     if(path=="_root.player.MenuKeyDown"){
         Abi(values.size()==1&&values[0].number==13,"pause opens original checkpoint confirmation through native Enter");
         properties["_root.player.g_PauseMenu.m_bIsConfirmBoxEnabled"]=Value::Bool(true);++confirmations;after_transition=true;return 1;}
-    const std::string clone=option+"._c2PcMenu";
-    if(path==option+".getNextHighestDepth"){Abi(values.empty(),"depth allocation takes no arguments");Encode(args[2],Value::Number(clone_depth));return 1;}
+    const std::string clone=option+(path.starts_with(option+"._c2PcCheats.")?"._c2PcCheats":"._c2PcMenu");
+    if(path==option+".getNextHighestDepth"){Abi(values.empty(),"depth allocation takes no arguments");Encode(args[2],Value::Number(clone_depth+attaches));return 1;}
     if(path==option+".mainOptionsMenu_MC.duplicateMovieClip"){
-        Abi(values.size()==2&&values[0].text=="_c2PcMenu"&&values[1].number==clone_depth,"native clone uses private name and allocated depth");++attaches;
-        if(!bad_attach){Clip(clone);for(int d=33;d<=40;++d){Clip(clone+".field"+std::to_string(d));properties[clone+".field"+std::to_string(d)+".text"]=Value::String("original");}}
-        if(!bad_attach){Clip(clone+".button13");Clip(clone+".button19");}
-        Encode(args[2],Value::String(bad_attach?"_root.unrelated.clone":clone));return 1;}
+        Abi(values.size()==2&&(values[0].text=="_c2PcMenu"||values[0].text=="_c2PcCheats")&&values[1].number==clone_depth+attaches,"native clone uses private name and allocated depth");++attaches;
+        const auto attached=option+'.'+values[0].text;
+        if(!bad_attach){Clip(attached);for(int d=33;d<=40;++d){Clip(attached+".field"+std::to_string(d));properties[attached+".field"+std::to_string(d)+".text"]=Value::String("original");}
+            for(int d:{1,7,13,19})Clip(attached+".button"+std::to_string(d));}
+        Encode(args[2],Value::String(bad_attach?"_root.unrelated.clone":attached));return 1;}
     if(path==clone+".getInstanceAtDepth"){
         Abi(values.size()==1&&values[0].type==3,"text lookup uses authored depth");const int depth=int(values[0].number)+16384;
-        Abi((depth>=33&&depth<=40)||depth==13||depth==19,"only authored text and lower button depths are queried");
+        Abi((depth>=33&&depth<=40)||depth==7||depth==13||depth==19,"only authored text and lower button depths are queried");
         Encode(args[2],Value::String(bad_field?"_root.unrelated.field":properties[clone].text+(depth<33?".button":".field")+std::to_string(depth)));return 1;}
     if(path==option+".mainMenu_MC.getInstanceAtDepth"){
         Abi(values.size()==1&&values[0].type==3,"stock labels use exact depth lookup");const int d=int(values[0].number)+16384;
@@ -374,7 +375,7 @@ int main(){
         for(int i=0;i<4;++i){Check(FocusNativePcOption(movie,i)&&NativePcOptionsFocus(movie)==i&&preview_page==std::array{3,0,1,4}[i],"each category focus selects its matching preview");
             Check(!pc_open&&HandleNativeOptionsKey(movie,13)&&pc_open&&opened_page==preview_page&&opened_main==main,"Enter activates the current preview with correct main/pause offset");
             Check(!HandleNativeOptionsKey(movie,40),"native category keyboard dispatch stays blocked while host edits");pc_open=false;}
-        Check(!FocusNativePcOption(movie,-1)&&!FocusNativePcOption(movie,4),"private category range contains exactly four entries");
+        Check(!FocusNativePcOption(movie,-1)&&!FocusNativePcOption(movie,4)&&!properties.contains(option+"._c2PcCheats"),"main menu and non-campaign pause have only four categories");
         open_ok=false;FocusNativePcOption(movie,1);Check(HandleNativeOptionsKey(movie,13)&&!pc_open,"failed activation never falls through into the old native Graphics pane");
         Check(!HandleNativeOptionsKey(movie,27)&&!HandleNativeOptionsKey(movie,39),"native Back retains original save/exit flow and unrelated keys pass through");
         Check(properties[option+".g_Menu.m_nFocusIndex"].number==0&&properties[option+".LAST_MENU_BUTTON"].number==2,"private categories never alter retail dispatch index or array length");
@@ -386,6 +387,35 @@ int main(){
             for(int i=0;i<8;++i)Check(properties[clone+".field"+std::to_string(33+i)+".text"].text==UiText(std::array{"Audio","Graphics","Controls","Saves"}[i%4],language),"existing category labels follow language without reattachment");
             Check(attaches==old_attaches&&NativePcOptionsFocus(movie)==original_focus,"language refresh preserves focus and movie objects");
         }
+    }
+    {
+        Reset(false);
+        const auto row=option+"._c2PcCheats",strip=option+"._c2PcMenu";
+        const auto campaign=[](){native_options::Publish(GetNativeOptionsState().generation,{},0x123400);};
+        campaign();InstallRows(movie);
+        Check(attaches==2&&properties.at(row+"._visible").number&&properties.at(row+".button1._visible").number,"campaign adds one visible native Cheats row");
+        Check(properties.at(row+"._x").number==11&&std::abs(properties.at(row+"._y").number-230.05)<1e-6,"Cheats sits one native row below Saves");
+        for(int d:{7,13,19,34,35,36,38,39,40})Check(!properties.at(row+(d<33?".button":".field")+std::to_string(d)+"._visible").number,"unused clone rows and both label layers are hidden");
+        Check(HandleNativeOptionsKey(movie,38)&&NativePcOptionsFocus(movie)==4&&preview_page==5&&!pc_open,"campaign Up from Audio previews Cheats");
+        Check(properties.at(strip+".frameName").text=="inactive"&&properties.at(row+".frameName").text=="audio","only the Cheats row is highlighted");
+        properties[row]=Value::String("_level0.actual.sidebar._c2PcCheats");
+        for(auto language:{4u,5u,6u,1u}){
+            text_language=language;InstallRows(movie);
+            for(int d:{33,37})Check(properties.at(row+".field"+std::to_string(d)+".text").text==UiText("Cheats",language),"Cheats shadow and foreground follow language changes");
+        }
+        Check(attaches==2&&HandleNativeOptionsKey(movie,13)&&pc_open&&opened_page==5&&!opened_main,"Enter opens Cheats directly without recreating the strip");
+        pc_open=false;
+        Check(HandleNativeOptionsKey(movie,40)&&NativePcOptionsFocus(movie)==0&&preview_page==3&&properties.at(row+".frameName").text=="inactive","Down from Cheats returns to Audio and clears extra highlight");
+        Check(FocusNativePcOption(movie,3)&&HandleNativeOptionsKey(movie,40)&&NativePcOptionsFocus(movie)==4&&preview_page==5,"Down from Saves previews Cheats");
+        Check(!FocusNativePcOption(movie,5)&&FocusNativePcOption(movie,4)&&preview_page==5,"Cheats is the last selectable category");
+        native_options::Publish(GetNativeOptionsState().generation,{});
+        InstallRows(movie);
+        Check(!FocusNativePcOption(movie,4)&&NativePcOptionsFocus(movie)!=4&&preview_page!=5&&(!properties.contains(row)||!properties.at(row+"._visible").number),"losing campaign eligibility removes the active Cheats category and preview");
+        Reset(false);campaign();properties[option+".mainMenu_MC._yscale"]=Value::Number(50);properties[option+".mainMenu_MC._rotation"]=Value::Number(90);InstallRows(movie);
+        Check(std::abs(properties.at(row+"._x").number+94.025)<1e-6&&std::abs(properties.at(row+"._y").number-20)<1e-6,"fifth row offset follows native scale and rotation");
+        Reset(false);campaign();fail_path=row+".button13._visible";fail_count=10;InstallRows(movie);
+        Check(attaches>=2&&(!properties.contains(row)||!properties.at(row+"._visible").number)&&!FocusNativePcOption(movie,4),"incomplete extra artwork cannot leave a visible or selectable Cheats row");
+        Check(HandleNativeOptionsKey(movie,38)&&NativePcOptionsFocus(movie)==3&&preview_page==4,"failed Cheats installation preserves the four ordinary categories");
     }
     Reset();properties[option+".mainMenu_MC._yscale"]=Value::Number(50);properties[option+".mainMenu_MC._rotation"]=Value::Number(90);InstallRows(movie);
     Check(properties[option+"._c2PcMenu._x"].number==11&&properties[option+"._c2PcMenu._y"].number==20&&properties[option+"._c2PcMenu._yscale"].number==50&&properties[option+"._c2PcMenu._rotation"].number==90,"clone preserves actual scale, rotation and translation without row offset");
@@ -502,6 +532,7 @@ int main(){
     show_saves(false);challenge=true;FocusNativePcOption(movie,0);FocusNativePcOption(movie,3);ProcessNativeOptions(movie);catalog=GetNativeSavesState();
     Check(catalog.entries.size()==1&&!catalog.entries[0].loadable&&!RequestNativeSaveLoad(catalog.generation,0),"challenge mode lists real checkpoint but preserves native reload restriction");
     Reset(false);properties["_root.player.objMonolithPlayer.IsMultiplayerGame"]=Value::Bool(true);InstallRows(movie);
+    Check(!properties.contains(option+"._c2PcCheats")&&!FocusNativePcOption(movie,4),"multiplayer omits Cheats artwork and rejects direct focus");
     Check(!FocusNativePcOption(movie,3)&&NativePcOptionsFocus(movie)==0,"multiplayer Saves rejects mouse focus");
     Check(properties[option+"._c2PcMenu.field36._alpha"].number==30&&properties[option+"._c2PcMenu.field40._alpha"].number==30,"both authored Saves labels are visibly disabled");
     Check(HandleNativeOptionsKey(movie,38)&&NativePcOptionsFocus(movie)==2,"multiplayer Up wraps from Audio to Controls");

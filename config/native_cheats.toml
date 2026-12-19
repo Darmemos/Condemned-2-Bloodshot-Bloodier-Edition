@@ -1,0 +1,34 @@
+# TU 0x201. Observe only the loaded CanDamage bit, before the original mask.
+[[hook]]
+at = 0x8251C8D4
+call = "CampaignHealthDamage"
+regs = ["r11", "r26", "r29"]
+
+# Hit points have passed the native immunity checks. Consume temporary
+# campaign armor before the damage subtraction, without editing the save.
+[[hook]]
+at = 0x8251C900
+call = "CampaignAbsorbDamage"
+regs = ["r26", "r29", "f0"]
+
+[[hook]]
+at = 0x8251EA00
+call = "CampaignArmorDamage"
+regs = ["r11", "r29", "r30"]
+
+# Local server update after queued commands. Consume each refill once on resume.
+[[hook]]
+at = 0x8250670C
+call = "CampaignRefills"
+regs = ["r1", "r31"]
+
+# Drop requests on world selection and on CPlayerObj construction, even if reused.
+[[hook]]
+at = 0x823002E8
+call = "CampaignReset"
+regs = []
+
+[[hook]]
+at = 0x824B5098
+call = "CampaignReset"
+regs = []

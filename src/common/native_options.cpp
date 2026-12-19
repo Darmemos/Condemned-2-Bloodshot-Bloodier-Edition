@@ -8,6 +8,7 @@ namespace condemned2 {
 namespace {
 std::mutex mutex;
 NativeOptionsState state;
+CampaignCheats cheats;
 native_options::Command queued;
 NativeSavesState save_catalog;
 std::string checkpoint_record;
@@ -24,6 +25,43 @@ bool ValidateNativeOptions(const NativeOptionsValues& value) {
                                        value.text_language == 5 || value.text_language == 6);
 }
 NativeOptionsState GetNativeOptionsState() { std::lock_guard lock(mutex); return state; }
+CampaignCheats GetCampaignCheats() { std::lock_guard lock(mutex); return cheats; }
+void ResetCampaignCheats() { std::lock_guard lock(mutex); cheats={}; }
+bool ToggleCampaignCheat(uint64_t generation, CampaignCheat cheat) {
+    std::lock_guard lock(mutex);
+    if (!cheats.player || !state.active || state.main_menu || state.generation!=generation ||
+        !state.ready || state.suspended || state.pending) return false;
+    switch (cheat) {
+    case CampaignCheat::GodMode: cheats.god=!cheats.god; break;
+    case CampaignCheat::InfiniteAmmo: cheats.infinite=!cheats.infinite; break;
+    case CampaignCheat::Ghost: cheats.ghost=!cheats.ghost; break;
+    case CampaignCheat::Health: cheats.health=!cheats.health; break;
+    case CampaignCheat::Ammo: cheats.ammo=!cheats.ammo; break;
+    case CampaignCheat::Armor: cheats.armor=!cheats.armor; break;
+    case CampaignCheat::Weapons: cheats.weapons=!cheats.weapons; break;
+    case CampaignCheat::Gear: cheats.gear=!cheats.gear; break;
+    case CampaignCheat::Mods: cheats.mods=!cheats.mods; break;
+    default: return false;
+    }
+    return true;
+}
+CampaignCheats TakeCampaignRefills() {
+    std::lock_guard lock(mutex);
+    auto requests=cheats;
+    cheats.health=cheats.ammo=cheats.armor=cheats.weapons=cheats.gear=cheats.mods=false;
+    return requests;
+}
+void RefillCampaignArmor(uint32_t player) {
+    std::lock_guard lock(mutex);
+    if(player && cheats.player==player)cheats.armor_points=100;
+}
+double AbsorbCampaignDamage(uint32_t player,double damage) {
+    std::lock_guard lock(mutex);
+    if(!player || player!=cheats.player || !(damage>0) || !std::isfinite(damage))return damage;
+    const double absorbed=std::min(damage,double(cheats.armor_points));
+    cheats.armor_points-=float(absorbed);
+    return damage-absorbed;
+}
 NativeSavesState GetNativeSavesState() { std::lock_guard lock(mutex); return save_catalog; }
 void PublishSaveNotice(SaveNoticeKind kind,std::string text) {
     std::lock_guard lock(mutex);save_notice={kind,std::move(text),save_notice.serial+1};
@@ -90,6 +128,7 @@ void Begin(uint32_t movie, bool main_menu) {
     if (!movie || native_movie) return;
     const uint64_t generation = state.generation + 1;
     state = {}; state.generation = generation; state.active = true; state.main_menu = main_menu;
+    if (main_menu) cheats={};
     save_catalog={};save_catalog.generation=generation;checkpoint_record.clear();
     native_movie = movie; queued = {};
 }
@@ -101,9 +140,11 @@ void End(uint32_t movie) {
     save_catalog.ready=save_catalog.pending=false;checkpoint_record.clear();
 }
 uint32_t Movie() { std::lock_guard lock(mutex); return native_movie; }
-void Publish(uint64_t generation, const NativeOptionsValues& values) {
+void Publish(uint64_t generation, const NativeOptionsValues& values, uint32_t campaign_player) {
     std::lock_guard lock(mutex);
     if (state.active && state.generation == generation && !state.pending && ValidateNativeOptions(values)) {
+        if (state.main_menu || !campaign_player) cheats={};
+        else if (cheats.player!=campaign_player) cheats={campaign_player};
         state.values = values; state.ready = true;
     }
 }

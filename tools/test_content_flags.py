@@ -21,6 +21,7 @@ def main():
         parser.error('label must contain letters, numbers, underscore or dash')
     source = args.source.read_text()
     body = '\n\n'.join(function(source, signature) for signature in (
+        'fs::path LegacyName(', 'Package ReadPackage(', 'fs::path FreeFolder(',
         'uint32_t Create(', 'std::string RootLink(', 'uint32_t CreateContent('))
     print('production body sha256', hashlib.sha256(body.encode()).hexdigest(), flush=True)
     out = ROOT / 'out/tests/content-flags' / args.label

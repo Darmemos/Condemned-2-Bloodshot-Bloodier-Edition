@@ -68,21 +68,6 @@ int RecordMission(condemned2::gfx::Movie& movie,uint32_t record) {
     const int32_t mission=int32_t(movie.Native(0x82426A80,{0,record+0x11C}));
     return mission>=0&&mission<=255?mission:-1;
 }
-void TraceSaveFailure(condemned2::gfx::Movie& movie,uint32_t manager,uint32_t player) {
-    const auto word=[](uint32_t at){return Range(at,4)?kernel::R32(at):UINT32_MAX;};
-    const auto byte=[](uint32_t at){return Range(at,1)?uint32_t(kernel::R8(at)):UINT32_MAX;};
-    const uint32_t game=word(0x82935230),p134=word(player+0x134),pd0=word(player+0xD0),pd8=word(player+0xD8),pf4=word(player+0xF4);
-    const std::array<uint32_t,14> state{
-        uint8_t(movie.Native(0x826AF500,{})),uint8_t(movie.Native(0x82307340,{player})),uint8_t(movie.Native(0x823024A0,{player})),
-        byte(manager+0x2478),byte(game+0x120),byte(game+0x121),word(player+0xCDC),word(player+0x140),p134,
-        word(p134+0x8D0),word(pd0+0x25C),byte(pd8+0x5E0),word(pf4+0x144),byte(pf4+0x129)};
-    static std::array<uint32_t,14> previous{};static unsigned reports=0;
-    std::lock_guard lock(archive_mutex);
-    if(reports>=16||(reports&&state==previous))return;
-    previous=state;++reports;
-    LOGR("native saves: rejected gates rules=%u player_safe=%u active=%u saving=%u mission120=%u mission121=%u cdc=%u player140=%u player134=%08X attach=%08X mode=%u d8=%u f4_144=%u f4_129=%u",
-        state[0],state[1],state[2],state[3],state[4],state[5],state[6],state[7],state[8],state[9],state[10],state[11],state[12],state[13]);
-}
 void Fail(const char* error,bool aborted=false) {
     if(archive_load.rejected&&!aborted)return;
     if(aborted)archive_load={};else archive_load.rejected=true;
@@ -274,8 +259,7 @@ bool NativeSaveAllowed(gfx::Movie& movie) {
     if(uint8_t(movie.Native(0x8232D238,{})))return false;
     const uint32_t manager=Manager(),player=LocalPlayer(movie);
     if(!manager||!player)return false;
-    if(!uint8_t(movie.Native(0x823540F8,{manager,player,1}))){TraceSaveFailure(movie,manager,player);return false;}
-    return true;
+    return uint8_t(movie.Native(0x823540F8,{manager,player,1}))!=0;
 }
 bool BeginNativeSaveCurrent(gfx::Movie& movie,std::string& error) {
     if(uint8_t(movie.Native(0x8232D238,{}))){

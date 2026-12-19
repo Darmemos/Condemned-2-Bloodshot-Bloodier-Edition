@@ -254,6 +254,9 @@ int main() {
         Key('W',true);auto p=Poll();
         Check(p.left_trigger==255 && p.buttons==input::kDpadUp && !p.right_trigger && !p.ly,
               "held aim coexists with keyboard answer scrolling without movement");
+        Raw(25,-20);
+        const auto look=condemned2::ConsumeMouseDelta();
+        Check(look.x==25 && look.y==-20,"evidence questions retain mouse look while aiming and scrolling answers");
         Key('W',false);clock_ms+=51;Key('S',true);Key('E',true);p=Poll();
         Check(p.left_trigger==255 && p.buttons==(input::kDpadDown|input::kA),"held aim coexists with answer selection");
         Check(!condemned2::InteractHeld(),"answer Select cannot also grab a body");
@@ -261,6 +264,9 @@ int main() {
         Check(p.left_trigger==255 && !p.buttons && !p.ly,"accepting an answer preserves held aim but releases Select and navigation");
         body_questions();Check(Poll().left_trigger==255,"repeated answer phases retain the same physical aim hold");
         Message(WM_RBUTTONUP);Check(!Poll().left_trigger,"releasing aim clears LT immediately without tap-duration tail");
+        Raw(-9,7);
+        const auto released=condemned2::ConsumeMouseDelta();
+        Check(released.x==-9 && released.y==7,"evidence questions retain mouse look without a held trigger");
         Message(WM_RBUTTONDOWN);Check(Poll().left_trigger==255,"a fresh aim press works while a body question is shown");
         question();Check(!Poll().left_trigger,"phone questions never inherit a body examination trigger");
         examine();Check(!Poll().left_trigger,"leaving phone questions cannot resurrect the old held aim");

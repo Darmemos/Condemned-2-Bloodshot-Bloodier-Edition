@@ -1,4 +1,5 @@
 #include "gpu/shaders.h"
+#include "gpu/spot_shadow.h"
 #include "gpu/spot_shadow_shader.h"
 #include "core/log.h"
 
@@ -1065,6 +1066,7 @@ void CommitAlu() {
     if (opt_.spot_shadow == 2 && Pixel()) {
         s += F("Texture2D<float> spotShadowDepth : register(%s);\n",
                Spirv() ? "t1, space3" : Dxbc() ? "t32" : "t0, space2");
+        s += F("static const int spotSize = %u;\n", kSpotShadowSize);
         s += kSpotShadowReceiver;
     }
     return s;

@@ -1023,6 +1023,27 @@ void SavesPage(float scale) {
     else localized_ui::TextWrapped(main_menu?"Your saves stay inside this game folder.":"Save now creates a new save of your current progress.");
     if(selected_save==0)localized_ui::TextWrapped("The current checkpoint is managed by the game. Archived copies can be deleted.");
 }
+void CheatsPage(float scale, const CampaignCheats& cheats) {
+    scale=std::min(scale,ImGui::GetContentRegionAvail().x/660.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{ImGui::GetStyle().ItemSpacing.x,4*scale});
+    auto choice=[&](const char* label,CampaignCheat action,bool enabled,const char* active="On resume") {
+        int index=enabled;
+        Cycle(label,index,{"Off",active},scale,30);
+        if (bool(index)!=enabled) ToggleCampaignCheat(native_generation,action);
+    };
+    choice("God mode",CampaignCheat::GodMode,cheats.god,"On");
+    choice("Infinite ammo",CampaignCheat::InfiniteAmmo,cheats.infinite,"On");
+    choice("Ghost mode",CampaignCheat::Ghost,cheats.ghost,"On");
+    choice("Refill health",CampaignCheat::Health,cheats.health);
+    choice("Refill ammo",CampaignCheat::Ammo,cheats.ammo);
+    choice("Refill armor",CampaignCheat::Armor,cheats.armor);
+    choice("Give all weapons",CampaignCheat::Weapons,cheats.weapons);
+    choice("Give all gear",CampaignCheat::Gear,cheats.gear);
+    choice("Give all mods",CampaignCheat::Mods,cheats.mods);
+    localized_ui::TextWrapped("Ghost mode hides you from sight. Enemies can still hear you.");
+    localized_ui::Text("Armor remaining  %d / 100",int(std::ceil(cheats.armor_points)));
+    ImGui::PopStyleVar();
+}
 void ControlsPage(float scale) {
     // Keep the native-width rows inside the single page's scrollbar.
     scale=std::min(scale,ImGui::GetContentRegionAvail().x/660.f);
@@ -1178,11 +1199,12 @@ void SetNativeOptionsVisible(bool visible, bool mainMenu) {
 }
 bool PreviewPcSettings(int selected_page, bool mainMenu) {
     std::lock_guard lock(app::UiLock());
-    if (!native_visible || (selected_page != 0 && selected_page != 1 && selected_page != 3 && selected_page != 4)) return false;
+    if (!native_visible || selected_page < 0 || selected_page == 2 || selected_page > 5) return false;
+    const auto state=GetNativeOptionsState();
+    if(selected_page==5&&(mainMenu||state.main_menu||!state.active||!state.ready||!GetCampaignCheats().player))return false;
     if(opened)return page==selected_page&&main_menu==mainMenu;
     const bool changed=!browse_preview||page!=selected_page||main_menu!=mainMenu;
     const bool needs_native=selected_page!=4;
-    const auto state=GetNativeOptionsState();
     draft = ReadGraphics(); controls = GetInputPreferences();
     main_menu = mainMenu;page = selected_page;
     if(changed){status.clear();status_error=false;graphics_section=4;EnumerateResolutions();}
@@ -1196,8 +1218,7 @@ bool PreviewPcSettings(int selected_page, bool mainMenu) {
 bool ActivatePcSettings(bool pointer){
     std::lock_guard lock(app::UiLock());
     if(!native_visible||!browse_preview||opened||pc_suspended)return false;
-    PreviewPcSettings(page,main_menu);
-    if(!native_ready)return false;
+    if(!PreviewPcSettings(page,main_menu)||!native_ready)return false;
     opening_release=!pointer;opened_at=app::HostTicks();focus_first=!pointer;
     // The native click arrives before ImGui's next NewFrame. Remove the prior
     // preview's input flags now so that same click can hit its real control.
@@ -1382,6 +1403,8 @@ void DrawSettingsMenu(double fps) {
         if (font) ImGui::PopFont();
     } else performance_history = {};
     if ((!opened&&!browse_preview) || pc_suspended) return;
+    const auto cheats=page==5?GetCampaignCheats():CampaignCheats{};
+    if(page==5&&(!cheats.player||main_menu)){FinishClose();return;}
     const bool drawing_preview=!opened;
     if(opened)GamepadNavigation();
     if (!PcSettingsDrawReady()) return;
@@ -1431,7 +1454,7 @@ void DrawSettingsMenu(double fps) {
                  (drawing_preview?(ImGuiWindowFlags_NoInputs|ImGuiWindowFlags_NoFocusOnAppearing):ImGuiWindowFlags_None));
     ImGui::SetWindowFontScale(scale);
     auto* draw = ImGui::GetWindowDrawList();
-    const char* pages[] = {"Graphics", "Controls", "", "Audio", "Saves"};
+    const char* pages[] = {"Graphics", "Controls", "", "Audio", "Saves", "Cheats"};
     ScreenText(draw,point(148,133),pages[page],font,48*scale);
     if(drawing_preview)ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha,1.f);
     ImGui::BeginDisabled(!opened || preview || binding >= 0 || save_confirmation || native_phase!=NativePhase::Idle || opening_release || release_frame);
@@ -1447,6 +1470,7 @@ void DrawSettingsMenu(double fps) {
     case 1: ControlsPage(scale); break;
     case 3: AudioPage(scale); break;
     case 4: SavesPage(scale); break;
+    case 5: CheatsPage(scale,cheats); break;
     }
     ImGui::EndChild();
     if(!drawing_preview){
@@ -1461,7 +1485,7 @@ void DrawSettingsMenu(double fps) {
         ImGui::SetCursorScreenPos(point(680,656));ImGui::BeginDisabled(!CanDeleteSave(catalog));
         if(Button("Delete selected",{240*scale,36*scale}))DeleteSelectedSave();
         ImGui::EndDisabled();
-    }else{
+    }else if(page!=5){
     if (Button("Apply", {192 * scale, 36 * scale})) Apply();
     ImGui::SameLine();
     // Native controller defaults include unexposed fields; reset only known PC defaults.
@@ -1490,7 +1514,7 @@ void DrawSettingsMenu(double fps) {
         } else localized_ui::TextUnformatted("Arrow keys: move or adjust    Enter: select / edit    Esc: back");
         ImGui::SetWindowFontScale(scale);
     }
-    const char* hints[] = {"Adjust your graphics settings", "Adjust your controller, keyboard and mouse", "", "Adjust volume and speaker layout", "Choose a save to load"};
+    const char* hints[] = {"Adjust your graphics settings", "Adjust your controller, keyboard and mouse", "", "Adjust volume and speaker layout", "Choose a save to load", "Single-player campaign only"};
     const auto translated_message=UiDisplayText(status.empty() ? hints[page] : status.c_str());
     const char* message=translated_message.c_str();
     auto* face=font ? font : ImGui::GetFont();
