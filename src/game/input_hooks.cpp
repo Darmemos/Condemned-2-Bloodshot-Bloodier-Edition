@@ -159,7 +159,12 @@ PPC_FUNC(sub_823B0468) {
 
 PPC_FUNC(sub_826B74B8) {
     const bool standing_bash=active_gun_bash&&uint32_t(ctx.lr)==0x823B0610&&ClientInputContext();
+    const bool mp_kick=uint32_t(ctx.lr)==0x823B0B48 && ClientInputContext() && Gameplay();
     __imp__sub_826B74B8(ctx,base);
+    if(mp_kick && ctx.r[3]) {
+        LOGR("MP kick: native kick requested");
+        ctx.r[3]=0;
+    }
     // Only the hook-attack restriction changes; native CS_Attack still owns
     // animation, damage and replication. All other mode queries stay native.
     if(standing_bash) {

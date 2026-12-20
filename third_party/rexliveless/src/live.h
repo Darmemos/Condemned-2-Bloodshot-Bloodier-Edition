@@ -14,6 +14,7 @@ constexpr int kMaxUsers = 4;
 // 0-3, as the title numbers its players). Safe on any thread. LIVE sessions,
 // stats and the title server go through player 1's (user 0).
 LiveSnapshot Snapshot(int user = 0);
+PacketIdentity NetworkIdentity();
 
 // Player 1 signed in and talking to the server: what titles see as "signed
 // in to LIVE".
@@ -22,8 +23,13 @@ bool Online();
 // Runs work on the UI thread with player 1's backend, next frame.
 void Post(std::function<void(Backend&)> work);
 
-// Tells titles a player's profile signed in or out (XN_SYS_SIGNINCHANGED).
-void NotifySigninChanged();
+enum class SigninChange { Profile, IdleMenu, IdleLobby };
+void NotifySigninChanged(SigninChange change = SigninChange::Profile);
+const char* IdleDialogText();
+void ObserveTitlePrompt();
+
+// Called from the focus wait loop when the Guide has no rendered frames.
+void CheckPausedIdle();
 
 // XShowGamerCardUI from the title: the Guide opens on that player's gamer
 // card, next frame. Any thread.

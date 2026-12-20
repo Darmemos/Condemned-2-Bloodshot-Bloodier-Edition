@@ -1,3 +1,4 @@
+#include "ranges.h"
 // The game in assets: its files, or a disc image (.iso) with this executable's xex on it. The xex must be the one
 // this executable was recompiled from; another release's would run its own data under this code.
 #ifndef WIN32_LEAN_AND_MEAN
@@ -64,9 +65,17 @@ std::string Sha1(const std::vector<uint8_t>& data) {
     return hex;
 }
 
+static fs::path RevivalRuntime() {
+    auto runtime = ExeDir();
+#ifdef _WIN32
+    if (const auto* original = _wgetenv(L"BLOODSHOT_BASE_GAME")) runtime = fs::path(original);
+#endif
+    return runtime;
+}
+
 bool FindGame(GameFiles& game) {
     fs::path package_root, state;
-    const bool package_valid = installed::PackageRoot(ExeDir(), package_root) && installed::StateDir(package_root, state);
+    const bool package_valid = installed::PackageRoot(RevivalRuntime(), package_root) && installed::StateDir(package_root, state);
     std::error_code pointer_error;
     if (!package_valid || fs::exists(state / "active.json", pointer_error) || pointer_error) {
         fs::path prepared;
@@ -163,11 +172,32 @@ bool FindGame(GameFiles& game) {
 bool FindPreparedGame(const fs::path& directory, GameFiles& game) {
     fs::path checked, package_root;
     std::string bytes;
-    if (!installed::PackageRoot(ExeDir(), package_root) ||
+    if (!installed::PackageRoot(RevivalRuntime(), package_root) ||
         !installed::Generation(package_root, directory, checked) ||
         !installed::Read(checked / IMAGE_XEX, 64 * 1024 * 1024, bytes)) return false;
     std::vector<uint8_t> xex(bytes.begin(), bytes.end());
     if (Sha1(xex) != kImageSha1) return false;
+
+    // The base launcher still uses the original prepared archives.
+    // The separate MP launcher must provide both its root and its overlays.
+#ifdef _WIN32
+    if (_wgetenv(L"BLOODSHOT_BASE_GAME")) {
+        const auto* layer=_wgetenv(L"BLOODSHOT_OVERLAY");
+        if(!layer || !*layer) return false;
+        const fs::path delta(layer);
+        const char* hashes[]={"8e4d883536305f8605a70e105df661a0ddb591e39bb7edc573100c632429a334","aebf94ea023cb793069e4ec634ae70b371dc1ea60526a9bc3bf4401b3cad271c"};
+        const uint64_t orig[]={2517228532ULL,1695172956ULL};
+        const uint64_t target[]={2520910540ULL,1706030332ULL};
+        for (int i=0;i<2;++i) {
+            auto& map=compact::maps[i];
+            std::error_code ec;
+            if(fs::file_size(checked/(i?"Layer02.Arch02":"Layer01.Arch02"),ec)!=orig[i] ||
+               !installed::Read(delta/(i?"hands.ranges":"moves.ranges"),16*1024*1024,map.bytes) ||
+               installed::Digest(map.bytes)!=hashes[i] || !map.parse(orig[i],target[i]))return false;
+        }
+        compact::generation=checked;
+    }
+#endif
     game = {checked, std::move(xex)};
     kernel::MountDisc(nullptr);
     return true;

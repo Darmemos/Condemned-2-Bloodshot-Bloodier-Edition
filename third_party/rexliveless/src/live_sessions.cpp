@@ -7,6 +7,7 @@
 // as over System Link (net.cpp).
 
 #include "live_sessions.h"
+#include "lan_clock.h"
 
 #include <array>
 #include <atomic>
@@ -49,6 +50,9 @@ struct Attr {
 
 struct Session {
   bool host = false;
+  bool playing = false;
+  double alone_since = -1;
+  bool warned = false;
   uint64_t owner = 0;
   uint8_t info[60] = {};  // XSESSION_INFO: XNKID, host XNADDR, XNKEY
   uint32_t flags = 0;
@@ -59,7 +63,27 @@ struct Session {
 
 std::mutex g_mutex;
 std::map<uint32_t, Attr> g_attrs;
+// Never wait on g_mutex in the frame loop. Session changes hold it during HTTP calls.
+std::atomic<bool> g_active_session{false};
+std::atomic<unsigned> g_creating_sessions{0};
+struct CreatingSession {
+  CreatingSession() { ++g_creating_sessions; }
+  ~CreatingSession() { --g_creating_sessions; }
+};
+std::atomic<Screen> g_screen{Screen::Offline};
+std::atomic<bool> g_menu_visible{false};
 std::map<uint32_t, Session> g_sessions;  // by session handle
+void UpdateClockLocked() {
+  if (!lan_clock::Enabled()) return;
+  if (g_sessions.size() != 1) return lan_clock::display.Reset();
+  const auto& s = g_sessions.begin()->second;
+  lan_clock::Kid id{};
+  std::memcpy(id.data(), s.info, id.size());
+  net::XnAddr host;
+  host.Read(s.info + 8);
+  lan_clock::display.Reset(id, s.owner, s.host ? s.owner : host.Xuid());
+}
+uint64_t g_publish_revision = 0; // monotonic for the life of this process, under g_mutex
 std::string g_hosted_id;                 // hex XNKID of the session we host
 struct QosListener { bool enabled = false; std::vector<uint8_t> data; };
 std::map<std::string, QosListener> g_qos;  // listener state by hex XNKID
@@ -129,7 +153,10 @@ bool PublishLocked(const Session& s) {
                {"filled_private", s.filled_private},
                {"properties", AttrsJson(false)},
                {"contexts", AttrsJson(true)}};
-  const auto r = Api("POST", "/api/sessions", body);
+  // Strip this counter at the local adapter. It orders publication and
+  // host retirement even if the two HTTP workers finish out of order.
+  if (std::getenv("BLOODSHOT_LOGIN_NONCE")) body["_c2_rev"] = ++g_publish_revision;
+  const auto r = Api("POST", lan_clock::Enabled() ? "/api/sessions?ack=1" : "/api/sessions", body);
   if (r.status != 200) RG_WARN("RexLiveless: couldn't publish session ({} {})", r.status, r.error);
   return r.status == 200;
 }
@@ -175,6 +202,8 @@ uint32_t SessionCreate(const uint8_t* buf) {
     g_hosted_id = Hex(s.info, 8);
   }
   g_sessions[handle] = s;
+  UpdateClockLocked();
+  g_active_session.store(true, std::memory_order_relaxed);
   RG_INFO("RexLiveless: XSessionCreate {} flags {:08X} session {}", s.host ? "host" : "join", flags, Hex(s.info, 8));
   return kSuccess;
 }
@@ -222,6 +251,15 @@ uint32_t SessionMembers(const uint8_t* buf, int sign) {
     }
   }
   if (updated.host && !PublishLocked(updated)) return 1627;
+  if (updated.members != it->second.members) {
+    // The first clock advertisement can arrive before the guest admits a join.
+    if (sign < 0 && updated.host && lan_clock::Enabled()) {
+      for (const auto& member : it->second.members)
+        if (!updated.members.count(member.first)) lan_clock::display.ForgetPeer(member.first);
+    }
+    updated.alone_since = -1;
+    updated.warned = false;
+  }
   it->second = std::move(updated);
   return kSuccess;
 }
@@ -232,11 +270,16 @@ uint32_t SessionDelete(const uint8_t* buf) {
   if (it == g_sessions.end()) return 6;
   if (it->second.host) {
     const auto response = Api("DELETE", "/api/sessions/" + Hex(it->second.info, 8));
-    if (response.status != 200 && response.status != 204 && response.status != 404) return 1627;
+    // The title has left. An unavailable directory must not keep a phantom
+    // session alive, exempting subsequent menus and offline levels from pause.
+    if (response.status != 200 && response.status != 204 && response.status != 404)
+      RG_WARN("RexLiveless: directory removal returned {}, released the local lobby", response.status);
     if (g_hosted_id == Hex(it->second.info, 8)) g_hosted_id.clear();
   }
   g_qos.erase(Hex(it->second.info, 8));
   g_sessions.erase(it);
+  UpdateClockLocked();
+  g_active_session.store(!g_sessions.empty(), std::memory_order_relaxed);
   return kSuccess;
 }
 
@@ -309,13 +352,26 @@ bool Matches(const json& session, const uint8_t* props, uint32_t num_props, cons
       if (size) { Check(data, size); value.assign(data, data + size); }
     } else value.assign(property + 16, property + 24);
     bool found = false;
-    for (const auto& entry : session.value("properties", json::array()))
-      if (entry.value("id", 0u) == id && entry.value("type", 0u) == type)
-        found |= Unhex(entry.value(type == 4 || type == 6 ? "data" : "value", "")) == value;
+    for (const auto& entry : session.value("properties", json::array())) {
+      if (entry.value("id", 0u) != id || entry.value("type", 0u) != type) continue;
+      const auto advertised = Unhex(entry.value(type == 4 || type == 6 ? "data" : "value", ""));
+      // XUSER_DATA stores Int32 and Float in the first half of an 8-byte union.
+      if (type == 1 || type == 5) {
+        found |= (advertised.size() == 4 || advertised.size() == 8) &&
+                 std::equal(value.begin(), value.begin() + 4, advertised.begin());
+      } else {
+        found |= advertised == value;
+      }
+    }
     if (!found) return false;
   }
   return true;
 }
+
+uint64_t DirectoryGeneration();
+void CacheDirectory(uint64_t generation, const json& sessions, uint64_t owner = 0, unsigned mode_bit = 0,
+                    uint32_t maximum = 0);
+bool ReuseModeSearch(uint64_t generation, uint64_t owner, unsigned mode_bit, uint32_t maximum, json& sessions);
 
 // Lays results out in the title's buffer: header {count, results}, the
 // XSESSION_SEARCHRESULTs (0x5C each), then their properties and contexts.
@@ -339,15 +395,24 @@ uint32_t SessionSearch(const uint8_t* buf) {
   Store32(out, 0);
   Store32(out + 4, 0);
 
-  const auto r = Api("GET", "/api/sessions?title_id=" + TitleId());
-  json sessions = json::array();
-  if (r.status == 200) {
-    try {
-      sessions = json::parse(r.body).value("sessions", json::array());
-    } catch (...) {
-    }
+  // Quick Match (limit 1) and Custom Match (limit 5) each check four modes against one URL.
+  // Only the first lookup for each distinct mode can share this snapshot.
+  unsigned mode_bit = 0;
+  if (Load32(buf) == 0 && (max_results == 1 || max_results == 5) && !num_props && num_ctx == 2 &&
+      Load32(filter_ctx) == 0x800A && Load32(filter_ctx + 4) == 1 && Load32(filter_ctx + 8) == 0x800B) {
+    const uint32_t mode = Load32(filter_ctx + 12);
+    if (mode >= 1 && mode <= 4) mode_bit = 1u << (mode - 1);
   }
-  if (r.status != 200 || !sessions.is_array()) return 1627;
+  const uint64_t owner = mode_bit ? live::Snapshot().me.xuid : 0;
+  const uint64_t generation = DirectoryGeneration();
+  json sessions;
+  if (!ReuseModeSearch(generation, owner, mode_bit, max_results, sessions)) {
+    const auto r = Api("GET", "/api/sessions?title_id=" + TitleId());
+    auto reply = json::parse(r.body, nullptr, false);
+    if (r.status != 200 || !reply.contains("sessions") || !reply["sessions"].is_array()) return 1627;
+    sessions = std::move(reply["sessions"]);
+    CacheDirectory(generation, sessions, owner, mode_bit, max_results);
+  }
   json matching = json::array();
   for (const auto& session : sessions)
     if (Matches(session, filter_props, num_props, filter_ctx, num_ctx)) matching.push_back(session);
@@ -482,9 +547,79 @@ void WriteSearchResult(const json& s, uint32_t res_ptr, ResultSpace& space) {
 
 }  // namespace
 
+// A missing heartbeat, empty listing, full lobby or disabled QoS listener
+// cannot prove the game abandoned a host. Only report confirmed absence,
+// under the same mutex that guards PublishLocked and all session handles.
+uint64_t AbsentThrough() {
+  std::unique_lock lock(g_mutex, std::try_to_lock);
+  if (!lock || g_creating_sessions.load() || !g_hosted_id.empty()) return 0;
+  for (const auto& [_, session] : g_sessions) if (session.host) return 0;
+  return g_publish_revision;
+}
+
 std::string HostedSessionId() {
   std::lock_guard lock(g_mutex);
   return g_hosted_id;
+}
+
+void SetScreen(Screen screen, bool menu_visible) {
+  g_screen.store(screen);
+  g_menu_visible.store(menu_visible);
+}
+bool MenuVisible() { return g_menu_visible.load(); }
+Screen CurrentScreen() { return g_screen.load(); }
+
+SoloState CheckSoloLobby(double now) {
+  if (!HasActiveSession()) return SoloState::Protected;
+  // A join or a session update can be waiting on HTTP. Never block rendering
+  // or decide to close the lobby while its membership is being updated.
+  std::unique_lock lock(g_mutex, std::try_to_lock);
+  if (!lock) return SoloState::Protected;
+  if (g_sessions.size() != 1 || CurrentScreen() != Screen::SoloLobby) {
+    for (auto& [_, s] : g_sessions) {
+      s.alone_since = -1;
+      s.warned = false;
+    }
+    return SoloState::Protected;
+  }
+  auto& session = g_sessions.begin()->second;
+  if (!session.host || session.playing || session.members.size() != 1 ||
+      !session.members.contains(session.owner)) {
+    session.alone_since = -1;
+    session.warned = false;
+    return SoloState::Protected;
+  }
+  if (session.alone_since < 0 || now < session.alone_since) {
+    session.alone_since = now;
+    session.warned = false;
+    RG_INFO("RexLiveless: solo lobby timer started");
+  }
+  const double elapsed = now - session.alone_since;
+  if (elapsed >= 300) {
+    // Sign-out removes local handles. Capture the exact listing first so its
+    // final DELETE cannot target a newly created lobby on a fast reconnect.
+    const auto account = live::Snapshot();
+    if (account.token.empty() || account.me.xuid != session.owner || g_hosted_id.empty())
+      return SoloState::Protected;
+    const http::Endpoint endpoint{account.server_host, account.server_port, account.server_tls};
+    if (!RunAsync([endpoint, token = account.token, id = g_hosted_id] {
+      const auto result = http::Request(endpoint, "DELETE", "/api/sessions/" + id, "", token);
+      if (result.status != 200 && result.status != 204 && result.status != 404)
+        RG_WARN("RexLiveless: solo lobby removal returned {}", result.status);
+    })) return SoloState::Waiting;
+    g_qos.erase(g_hosted_id);
+    g_hosted_id.clear();
+    g_sessions.clear();
+    UpdateClockLocked();
+    g_active_session.store(false, std::memory_order_relaxed);
+    RG_INFO("RexLiveless: closed solo lobby after 300 seconds");
+    return SoloState::Expired;
+  }
+  if (elapsed >= 270 && !session.warned) {
+    session.warned = true;
+    return SoloState::Warn;
+  }
+  return SoloState::Waiting;
 }
 
 bool AcceptInvite(const std::string& session_id, uint64_t inviter, std::string* error) {
@@ -565,7 +700,7 @@ bool FetchQos(const uint8_t kid[8], std::vector<uint8_t>* data) {
       return it->second.enabled;
     }
   }
-  const auto r = Api("GET", "/api/sessions/" + id);
+  const auto r = Api("GET", "/api/sessions/" + id + (lan_clock::Enabled() ? "?fields=qos" : ""));
   if (r.status != 200) return false;
   try {
     auto wire = Unhex(json::parse(r.body).at("session").value("qos", ""));
@@ -596,14 +731,43 @@ std::map<uint64_t, std::array<uint8_t, 8>> g_joinable;  // host XUID -> XNKID
 std::map<uint64_t, std::string> g_host_gamertags;       // host XUID -> gamertag
 std::chrono::steady_clock::time_point g_joinable_at;
 bool g_joinable_listing = false;
+uint64_t g_joinable_generation = 0;
 
-void RefreshJoinable() {
+uint64_t DirectoryGeneration() {
+  std::lock_guard lock(g_joinable_mutex);
+  return g_joinable_generation;
+}
+
+// Guarded by g_joinable_mutex. Refreshes, explicit retries, and profile changes
+// must discard the previous batch, including an empty search result.
+struct ModeSearchBatch {
+  uint64_t owner = 0;
+  unsigned modes = 0;
+  uint32_t maximum = 0;
+  json sessions;
+};
+ModeSearchBatch g_batch;
+
+bool ReuseModeSearch(uint64_t generation, uint64_t owner, unsigned mode_bit, uint32_t maximum, json& sessions) {
+  std::lock_guard lock(g_joinable_mutex);
+  if (generation != g_joinable_generation) return false;
+  if (!owner || !mode_bit || g_batch.owner != owner || g_batch.maximum != maximum || (g_batch.modes & mode_bit) ||
+      std::chrono::steady_clock::now() - g_joinable_at >= std::chrono::milliseconds(150)) {
+    g_batch = {};
+    return false;
+  }
+  sessions = g_batch.sessions;
+  g_batch.modes |= mode_bit;
+  if (g_batch.modes == 15) g_batch = {};
+  return true;
+}
+
+void CacheDirectory(uint64_t generation, const json& sessions, uint64_t owner, unsigned mode_bit, uint32_t maximum) {
   std::map<uint64_t, std::array<uint8_t, 8>> joinable;
   std::map<uint64_t, std::string> gamertags;
-  const auto r = Api("GET", "/api/sessions?title_id=" + TitleId());
-  if (r.status == 200) {
-    try {
-      for (const json& s : json::parse(r.body).value("sessions", json::array())) {
+  if (sessions.is_array()) {
+    for (const auto& s : sessions) {
+      try {
         const json host = s.value("host", json::object());
         const uint64_t xuid = std::strtoull(host.value("xuid", std::string("0")).c_str(), nullptr, 16);
         if (xuid && host.contains("gamertag")) gamertags[xuid] = host.value("gamertag", std::string());
@@ -615,22 +779,43 @@ void RefreshJoinable() {
         std::array<uint8_t, 8> kid{};
         rexglue_guide::guest::Copy(kid.data(), info.data(), kid.size());
         joinable[xuid] = kid;
+      } catch (const std::exception&) {
+        continue;
       }
-    } catch (...) {
     }
   }
   std::lock_guard lock(g_joinable_mutex);
+  if (generation != g_joinable_generation) return;  // signed out while the request was in flight
+  ++g_joinable_generation; // Any slower, older listing cannot replace this result.
+  g_batch = {};
+  if (owner && mode_bit && sessions.size() <= 100) g_batch = {owner, mode_bit, maximum, sessions};
   g_joinable = std::move(joinable);
   g_host_gamertags = std::move(gamertags);
   g_joinable_at = std::chrono::steady_clock::now();
   g_joinable_listing = false;
 }
 
+void RefreshJoinable(uint64_t generation) {
+  if (generation != DirectoryGeneration()) return;
+  const auto r = Api("GET", "/api/sessions?title_id=" + TitleId());
+  const auto data = json::parse(r.body, nullptr, false);
+  if (r.status == 200 && data.contains("sessions") && data["sessions"].is_array()) {
+    CacheDirectory(generation, data["sessions"]);
+  } else {
+    std::lock_guard lock(g_joinable_mutex);
+    if (generation != g_joinable_generation) return;
+    g_joinable_listing = false;
+    g_batch = {};
+    g_joinable_at = std::chrono::steady_clock::now();
+  }
+}
+
 // With g_joinable_mutex held.
 void RefreshJoinableIfStaleLocked() {
   if (!g_joinable_listing && std::chrono::steady_clock::now() - g_joinable_at >= kJoinableRefresh) {
     g_joinable_listing = true;
-    if (!RunAsync(RefreshJoinable)) g_joinable_listing = false;
+    if (!RunAsync([generation = g_joinable_generation] { RefreshJoinable(generation); }))
+      g_joinable_listing = false;
   }
 }
 
@@ -641,22 +826,53 @@ void RefreshFriendSessions() {
   RefreshJoinableIfStaleLocked();
 }
 
+void ClearDirectory() {
+  std::lock_guard lock(g_joinable_mutex);
+  g_batch = {};
+  ++g_joinable_generation;
+  g_joinable.clear();
+  g_host_gamertags.clear();
+  g_joinable_at = {};
+  g_joinable_listing = false;
+}
+
+bool HasActiveSession() {
+  return g_creating_sessions.load() != 0 || g_active_session.load(std::memory_order_relaxed);
+}
+
+void OnSignOut() {
+  std::scoped_lock lock(g_mutex, g_joinable_mutex);
+  g_batch = {};
+  g_sessions.clear();
+  UpdateClockLocked();
+  g_qos.clear();
+  g_hosted_id.clear();
+  g_invite = {};
+  ++g_joinable_generation;
+  g_joinable.clear(); g_host_gamertags.clear(); g_joinable_at = {}; g_joinable_listing = false;
+  g_active_session.store(false, std::memory_order_relaxed);
+}
+
 void Reset() {
   std::scoped_lock lock(g_mutex, g_joinable_mutex);
+  g_batch = {};
+  SetScreen(Screen::Offline);
+  g_active_session.store(false, std::memory_order_relaxed);
   g_attrs.clear(); g_sessions.clear(); g_hosted_id.clear(); g_qos.clear(); g_invite = {};
+  UpdateClockLocked();
+  ++g_joinable_generation;
   g_joinable.clear(); g_host_gamertags.clear(); g_joinable_at = {}; g_joinable_listing = false;
 }
 
 std::string HostGamertag(uint64_t xuid) {
   std::lock_guard lock(g_joinable_mutex);
-  RefreshJoinableIfStaleLocked();
   auto it = g_host_gamertags.find(xuid);
   return it == g_host_gamertags.end() ? std::string() : it->second;
 }
 
 bool FriendJoinableSession(uint64_t xuid, uint8_t kid[8]) {
   std::lock_guard lock(g_joinable_mutex);
-  RefreshJoinableIfStaleLocked();
+  if (CurrentScreen() == Screen::Browser) RefreshJoinableIfStaleLocked();
   auto it = g_joinable.find(xuid);
   if (it == g_joinable.end()) return false;
   rexglue_guide::guest::Copy(kid, it->second.data(), it->second.size());
@@ -676,7 +892,7 @@ extern "C" REX_FUNC(__imp__XMsgStartIORequest) {
   if (overlapped && !ValidRange(overlapped, 28)) throw InvalidMemory();
   const uint8_t* buf = At(uint32_t(ctx.r[6]), uint32_t(ctx.r[7]));
   const auto account = rexglue_guide::live::Snapshot();
-  const bool signed_in = account.signed_in;
+  const bool signed_in = account.signed_in && !account.local_only;
   if (app == 0xFB && buf && message >= 0xB0011 && message <= 0xB0018 && message != 0xB0016) {
     std::lock_guard lock(g_mutex);
     const auto owned = g_sessions.find(Load32(buf));
@@ -696,16 +912,26 @@ extern "C" REX_FUNC(__imp__XMsgStartIORequest) {
       case 0x000B0041:  // XUserGetContext
         return Complete(ctx, overlapped, GetContext(buf));
       case 0x000B0010:
-        if (signed_in) return Complete(ctx, overlapped, SessionCreate(buf));
+        if (signed_in) {
+          // Keep the service attached until the directory confirms publication.
+          CreatingSession pending;
+          return Complete(ctx, overlapped, SessionCreate(buf));
+        }
+        // The offline implementation returns success with an empty descriptor.
+        // Never present that as a published matchmaking lobby.
+        if (account.local_only && (Load32(buf + 4) & 0x4)) {
+          RG_WARN("RexLiveless: matchmaking unavailable during session creation (service offline)");
+          return Complete(ctx, overlapped, 1245);
+        }
         break;
       case 0x000B0011:
         if (signed_in) return Complete(ctx, overlapped, SessionDelete(buf));
         break;
       case 0x000B0012:
-        if (signed_in) return Complete(ctx, overlapped, SessionMembers(buf, 1));
+        if (signed_in) return Complete(ctx, overlapped, rexglue_guide::net::RecordMembership(true, SessionMembers(buf, 1)));
         break;
       case 0x000B0013:
-        if (signed_in) return Complete(ctx, overlapped, SessionMembers(buf, -1));
+        if (signed_in) return Complete(ctx, overlapped, rexglue_guide::net::RecordMembership(false, SessionMembers(buf, -1)));
         break;
       case 0x000B0018:
         if (signed_in) return Complete(ctx, overlapped, SessionModify(buf));
@@ -714,7 +940,12 @@ extern "C" REX_FUNC(__imp__XMsgStartIORequest) {
       case 0x000B0015:  // end
         if (signed_in) {
           std::lock_guard lock(g_mutex);
-          return Complete(ctx, overlapped, g_sessions.contains(Load32(buf)) ? 0 : 6);
+          const auto it = g_sessions.find(Load32(buf));
+          if (it == g_sessions.end()) return Complete(ctx, overlapped, 6);
+          it->second.playing = message == 0x000B0014;
+          it->second.alone_since = -1;
+          it->second.warned = false;
+          return Complete(ctx, overlapped, 0);
         }
         break;
       case 0x000B0016:  // Condemned 2's XSessionSearch wrapper (32-byte payload)

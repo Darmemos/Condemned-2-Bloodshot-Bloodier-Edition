@@ -74,6 +74,17 @@ SOURCE_TREES = (
     "sdk/cmake", "sdk/runtime", "sdk/tools", "sdk/xdk", "sdk/third_party", "sdk/harness",
 )
 EXPLICIT_TEXT = {
+    "resources/multiplayer.manifest", "tests/rexliveless_no_sessions.cpp",
+    *(f"{REX_ROOT}/src/{name}.h" for name in ("lan_clock", "lan_mode", "lan_packet", "remember")),
+    *(f"multiplayer/{name}" for name in (
+        ".gitattributes", "CHANGELOG.txt", "README.md", "gameplay.py", "package.py", "resources.json",
+        "Multiplayer/Play Multiplayer.cmd", "Multiplayer/README.txt", "edits/units.json",
+    )),
+    *(f"multiplayer/edits/ppc_recomp.{i}.edit" for i in (6, 15, 16, 19, 20, 28, 29, 33, 46)),
+    *(f"multiplayer/Multiplayer/Data/{name}" for name in (
+        "adapter.py", "bridge.py", "combat_sessions.py", "guest_protocol.py", "hands.py", "legacy_cache.py",
+        "play.py", "universal_client.py", "compat.json", "hands.json", "moves.json",
+    )),
     "docs/INTEGRATION_CREDITS.md", "docs/REXLIVELESS_PROVENANCE.md",
     "launcher/Launcher.cs", "launcher/Localization.cs", "launcher/MainWindow.xaml", "launcher/app.manifest",
     "launcher/setup_backend.py", "launcher/disc_manifest.json", "launcher/release_updates.py",

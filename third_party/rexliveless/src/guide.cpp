@@ -27,6 +27,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "live.h"
+#include "live_sessions.h"
 #include "log.h"
 
 namespace rexglue_guide {
@@ -97,6 +98,7 @@ std::deque<KeyboardRequest> g_title_keyboards;
 bool g_accept_title_keyboards = false; // g_title_keyboard_mutex
 
 GuideDialog* g_dialog = nullptr;
+std::atomic<bool> g_waiting_for_idle_title{false};
 std::atomic<bool> g_input_held{false};
 rex::ScopeGuard g_dialog_guard;  // removes it from the UI system
 
@@ -167,6 +169,77 @@ void GuideDialog::PumpTitleKeyboards() {
   keyboard_.Open(std::move(next));
 }
 
+void live::ObserveTitlePrompt() {
+  if (g_waiting_for_idle_title.load()) g_waiting_for_idle_title.store(false);
+}
+
+void live::CheckPausedIdle() {
+  // Serialize with Draw and shutdown. Avoid blocking a render or window thread
+  // that may be waiting for the guest to finish its Swap.
+  std::unique_lock lock(app::UiLock(), std::try_to_lock);
+  if (lock && g_dialog) g_dialog->CheckIdle(false, true);
+}
+
+void GuideDialog::CheckIdle(bool activity, bool paused) {
+  const auto screen = sessions::CurrentScreen();
+  const bool menu = screen == sessions::Screen::Menu || screen == sessions::Screen::Browser;
+  const bool session = sessions::HasActiveSession();
+  const bool active = menu || session;
+  // Expiry already cancelled the requests and removed the session. The
+  // missing session alone doesn't mean the game has consumed the sign-out.
+  // Keep the local player signed out until the title prompt is visible.
+  if (g_waiting_for_idle_title.load()) return;
+  if (active != multiplayer_active_) {
+    multiplayer_active_ = active;
+    for (int i = 0; i < live::kMaxUsers; ++i) {
+      auto& b = backends_[i];
+      if (!b) continue;
+      const bool was_local = b->signed_in();
+      b->SetMultiplayerActive(active);
+      // Restoring the local player after the idle dialog isn't a second
+      // user-initiated sign-in. Keep real account changes observable.
+      if (!active && !was_local && b->signed_in()) was_signed_in_[i] = true;
+    }
+    if (active) activated_ = true;
+    else {
+      sessions::ClearDirectory();
+      std::erase_if(toasts_, [](const Toast& t) { return t.line2 == kIdleWarning || t.line2 == kSoloWarning; });
+      if (busy_) { busy_.reset(); idle_close_pending_ = true; }
+    }
+    RG_INFO("RexLiveless: multiplayer service {}", active ? "enabled" : "stopped, keeping local profile");
+  }
+  if (!active) return;
+  const bool protect = !menu || session || busy_.has_value() || keyboard_.active() ||
+      external_keyboard_open_ || g_signin_request.load() || g_gamercard_request.load() != 0;
+  const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  const auto solo = sessions::CheckSoloLobby(wall);
+  if (activity || protect)
+    std::erase_if(toasts_, [](const Toast& t) { return t.line2 == kIdleWarning; });
+  if (solo == sessions::SoloState::Protected || solo == sessions::SoloState::Expired)
+    std::erase_if(toasts_, [](const Toast& t) { return t.line2 == kSoloWarning; });
+  if (solo == sessions::SoloState::Warn && !paused) OnNotification({.text = kSoloWarning});
+  if (solo == sessions::SoloState::Expired) {
+    pending_idle_ = live::SigninChange::IdleLobby;
+    g_waiting_for_idle_title.store(true);
+    backends_[0]->ExpireSoloLobby();
+    idle_close_pending_ = true;
+    return;
+  }
+  for (int user = 0; user < live::kMaxUsers; ++user) {
+    Backend* b = backends_[user].get();
+    if (b && b->CheckIdle(wall, activity, protect, paused)) {
+      if (user == 0) {
+        pending_idle_ = live::SigninChange::IdleMenu;
+        g_waiting_for_idle_title.store(true);
+      }
+      // A warning may have been visible when minimized. Only show the result
+      // on return. Defer sound, closing UI and title events to the render thread.
+      std::erase_if(toasts_, [](const Toast& toast) { return toast.line2 == kIdleWarning; });
+      if (user_ == user) idle_close_pending_ = true;
+    }
+  }
+}
+
 bool GuideDialog::Draw(ImGuiIO& io) {
   struct PublishInput {
     GuideDialog& dialog;
@@ -184,7 +257,14 @@ bool GuideDialog::Draw(ImGuiIO& io) {
   time_ += dt;
   display_ = io.DisplaySize;
   SetScale(std::clamp(std::min(display_.y / 1080.0f, display_.x / 1920.0f), 0.5f, 4.0f));
-  bool signin_changed = false;
+  NavInput in = input_.Poll(dt, keyboard_.active(), screen_ == Screen::kClosed ? -1 : controller_);
+  const bool activity = in.pad_held || in.guide_from >= 0 || toggle_requested_.load() ||
+      io.MouseDelta.x != 0 || io.MouseDelta.y != 0 || io.MouseWheel != 0 ||
+      io.MouseWheelH != 0 || io.InputQueueCharacters.Size != 0;
+  CheckIdle(activity, false);
+  if (std::exchange(idle_close_pending_, false)) Close();
+  const auto change = std::exchange(pending_idle_, live::SigninChange::Profile);
+  bool signin_changed = change != live::SigninChange::Profile;
   for (int user = 0; user < live::kMaxUsers; ++user) {
     Backend* b = backends_[user].get();
     if (!b) continue;
@@ -195,7 +275,7 @@ bool GuideDialog::Draw(ImGuiIO& io) {
     }
   }
   live::Pump();
-  if (signin_changed) live::NotifySigninChanged();
+  if (signin_changed) live::NotifySigninChanged(change);
   WatchAchievements();
   ReportTitle();
   PumpExternalKeyboard();
@@ -208,7 +288,6 @@ bool GuideDialog::Draw(ImGuiIO& io) {
   if (draft_ && !DesignerOpen()) draft_.reset();
   ApplyShownTheme();
 
-  NavInput in = input_.Poll(dt, keyboard_.active(), screen_ == Screen::kClosed ? -1 : controller_);
   static const bool trace_input = diag::Requested("C2_INPUT_TRACE");
   if (trace_input) {
     const auto* escape = ImGui::GetKeyData(ImGuiKey_Escape);
@@ -228,6 +307,7 @@ bool GuideDialog::Draw(ImGuiIO& io) {
     }
   }
   pad_ = in.pad_used;
+  pad_style_ = in.pad_style;
   Startup();
 
   // The app's keyboard is up for the Guide: it has the screen and the input.
@@ -289,7 +369,11 @@ bool GuideDialog::Draw(ImGuiIO& io) {
     }
   }
   if (const uint64_t xuid = g_gamercard_request.exchange(0)) ShowTitleGamercard(xuid);
-  if (g_signin_request.exchange(false)) ShowTitleSignIn();
+  if (g_signin_request.exchange(false) && multiplayer_active_ && !live::Online()) {
+    ShowTitleSignIn();
+    if (backend_->signed_in() && !backend_->connected())
+      ShowMessage({"RexLiveless", "Connection unavailable. Your profile is saved. Try Xbox LIVE again shortly.", {"OK"}});
+  }
 
   if (screen_ != Screen::kClosed) {
     open_t_ = closing_ ? std::max(0.0f, open_t_ - dt / 0.14f) : std::min(1.0f, open_t_ + dt / 0.18f);
@@ -316,6 +400,15 @@ bool GuideDialog::Draw(ImGuiIO& io) {
     Draw(ImGui::GetForegroundDrawList());
   } else {
     if (drain_ && !in.pad_held && !ImGui::IsAnyMouseDown()) drain_ = false;
+    if (sessions::MenuVisible()) {
+      constexpr char build[] = "MP v1.0.0";
+      const float size = Px(19);
+      const auto extent = Measure(Semibold(), size, build);
+      const ImVec2 pos(display_.x - Px(24) - extent.x, display_.y - Px(10) - extent.y);
+      auto* draw = ImGui::GetForegroundDrawList();
+      Text(draw, Semibold(), size, ImVec2(pos.x + 1, pos.y + 1), IM_COL32(0, 0, 0, 220), build);
+      Text(draw, Semibold(), size, pos, IM_COL32(220, 216, 205, 225), build);
+    }
     // Detached menus show over the game, under the toasts.
     DrawMenuWindows(ImGui::GetForegroundDrawList(), drain_ ? NavInput{} : in, dt);
   }
@@ -331,17 +424,20 @@ void GuideDialog::Startup() {
   if (config_.ready_for_sign_in && !config_.ready_for_sign_in()) return;
   if (config_.sign_in_at_startup && !config_.sign_in_at_startup()) { started_ = true; return; }
   started_ = true;
+  // Only restore a remembered account. First launch stays quiet.
+  if (screen_ != Screen::kClosed || BackendFor(0).remembered_gamertag().empty()) return;
+  activated_ = true;
   // Player 1, from any controller.
   user_ = 0;
   controller_ = -1;
   backend_ = &BackendFor(0);
   if (!backend_->remembered_gamertag().empty()) {
     backend_->SignInRemembered([this](const Result& r) {
-      if (r.ok) SignedInToast();
-      else OpenSignIn();
+      if (r.ok && user_ == 0 && backend_->connected()) {
+        if (screen_ == Screen::kSignIn) Close();
+        SignedInToast();
+      }
     });
-  } else if (!config_.sign_in_at_startup || config_.sign_in_at_startup()) {
-    OpenSignIn();
   }
 }
 
@@ -351,6 +447,8 @@ Backend& GuideDialog::BackendFor(int user) {
         user == 0 ? config_.data_dir : config_.data_dir / ("player" + std::to_string(user + 1));
     const char* mock = std::getenv("REXLIVELESS_MOCK");
     backends_[user] = mock && *mock == '1' ? CreateMockBackend(dir) : CreateServerBackend(dir);
+    backends_[user]->SetMultiplayerActive(multiplayer_active_);
+    was_signed_in_[user] = backends_[user]->signed_in();
     backends_[user]->on_notification = [this](const Notification& n) { OnNotification(n); };
     live::Attach(user, backends_[user].get());
   }
@@ -512,6 +610,7 @@ void Shutdown() {
     g_dialog_guard.Reset();
     delete g_dialog;
     g_dialog = nullptr;
+    g_waiting_for_idle_title.store(false);
   }
   audio::Shutdown();
   ui::SetTranslation({});

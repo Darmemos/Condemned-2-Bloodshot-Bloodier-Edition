@@ -18,6 +18,9 @@
 
 namespace rexglue_guide {
 
+// Shared keyboard and Guide button artwork by physical position.
+std::string GuideFaceIcon(const PadStyle& style, char button);
+
 struct KeyboardRequest {
   std::string title;
   std::string description;

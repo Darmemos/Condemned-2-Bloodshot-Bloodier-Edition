@@ -176,6 +176,13 @@ PadNames NamesFor(const PadStyle& style) {
 
 }  // namespace
 
+std::string GuideFaceIcon(const PadStyle& style, char button) {
+  const auto position = std::string_view("ABXY").find(button);
+  if (position == std::string_view::npos) return {};
+  bool colored = false;
+  return FaceIcon(style, int(position), &colored);
+}
+
 std::string Utf16ToUtf8(std::u16string_view s) {
   return ToUtf8(s, nullptr);
 }

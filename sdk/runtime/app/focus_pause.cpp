@@ -1,5 +1,5 @@
 // Pause on focus loss: the title's Swap waits while the window is in the background or minimized, with its sound and
-// the guest's clocks stopped. Never in a system link session, where the other machines would time out.
+// the guest's clocks stopped. Never in a network session, where the other machines would time out.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -21,7 +21,7 @@ constexpr DWORD kPollMs = 20;
 
 // a hidden window, behind the splash or for a handover, never pauses
 bool ShouldPause() {
-    if (!Get().pause_on_focus_loss || xam::InNetSession()) return false;
+    if (!PauseOnFocusLoss() || xam::InNetSession()) return false;
     HWND hwnd = static_cast<HWND>(Window());
     if (!hwnd || !IsWindowVisible(hwnd)) return false;
     return GetForegroundWindow() != hwnd || IsIconic(hwnd);
@@ -33,7 +33,10 @@ void WaitWhileUnfocused() {
     if (!ShouldPause()) return;
     audio::SetPaused(true);
     kernel::HoldGuestTime(true);
-    while (ShouldPause()) Sleep(kPollMs);
+    while (ShouldPause()) {
+        Sleep(kPollMs);
+        if (kGame.paused_service_tick) kGame.paused_service_tick();
+    }
     kernel::HoldGuestTime(false);
     audio::SetPaused(false);
 }

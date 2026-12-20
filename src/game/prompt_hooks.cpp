@@ -13,6 +13,7 @@
 #include "view_hud_hooks.h"
 #include "options_bridge.h"
 #include "save_notice.h"
+#include "../../third_party/rexliveless/src/live.h"
 #include "forensic_input.h"
 #include "tool_wheel.h"
 #include "text_language.h"
@@ -189,6 +190,59 @@ bool TitlePromptVisible(Movie& movie) {
     }
     return false;
 }
+// Inside scanner.gfx, not on the 2D HUD. The two scan bars share sprite
+// 53. Its authored opening occupies frames 1-14, then frames 15-45 loop.
+// A child inherits visibility, scale, position, and the life of this prompt.
+struct ScanDraw {
+    Movie& movie;
+
+    static std::string Escape(const std::string& s) {
+        std::string out;
+        for(char ch:s) {
+            if(ch=='&')out+="&amp;";
+            else if(ch=='<')out+="&lt;";
+            else if(ch=='>')out+="&gt;";
+            else out+=ch;
+        }
+        return out;
+    }
+    static std::string Label(const PromptState& state) {
+        std::string key=Key(state,InputAction::Interact);
+        if(ControllerPrompts(state)) {
+            if(key=="PS_Cross"){key="(X)";}
+            else if(key=="Switch_B")key="(B)";
+            else if(state.family==input::PadFamily::Xbox){key="(A)";}
+            else return {};
+        } else if(key.empty()) return {};
+        else key="["+key+"]";
+        // This MP font has no multiplication sign. Use its visible X glyph.
+        const int size=key.size()<=4?59:key.size()<=6?46:key.size()<=10?35:26;
+        return "<p align=\"center\"><font face=\"MiramonteProBold\" size=\""+
+            std::to_string(size)+"\" color=\"#062F43\"><b>Hold "+Escape(key)+"</b></font></p>";
+    }
+    bool Show(const std::string& clip,const std::string& html) {
+        std::string legend=clip+".legend",caption=clip+".caption",old;
+        if(html.empty()||!movie.Text(legend+".text",old)||!movie.Text(caption+".text",old))return false;
+        if(movie.Text(legend+"._c2Label",old)&&old==html)return true;
+        const auto line="<p align=\"center\"><font face=\"MiramonteProBold\" size=\"60\" color=\"#062F43\"><b>to Scan</b></font></p>";
+        if(!movie.Set(caption+".htmlText",Value::String(line))||
+           !movie.Set(legend+".htmlText",Value::String(html))||
+           !movie.Text(legend+".text",old)||old.find("Hold")==std::string::npos)return false;
+        movie.Set(legend+"._c2Label",Value::String(html));
+        return true;
+    }
+    ScanDraw(Movie& m,const PromptState& state):movie(m) {
+        for(unsigned i=0;i<2;++i) {
+            const std::string bar=i?"_root.scanbar_1":"_root.scanbar_0";
+            const std::string clip=bar+".scanprompt";
+            double frame;
+            if(!movie.LiveClip(clip)||!movie.Visible(clip)||!movie.LiveClip(bar)||!movie.Visible(bar)||
+               !movie.Number(clip+"._currentframe",frame)||frame<15||frame>45)continue;
+            auto html=Label(state);
+            Show(clip,html);
+        }
+    }
+};
 struct Cache {
     std::unordered_map<std::string, ParserCache> parsers;
     std::unordered_map<std::string, bool> reported;
@@ -978,7 +1032,9 @@ PPC_FUNC(sub_8221AE28) {
             condemned2::ForensicInputMode::ExamineQuestions:condemned2::ForensicInputMode::Questions);
     condemned2::UpdateToolWheel(movie);
     const auto state = condemned2::GetPromptState();
-    condemned2::ObserveTitleScreen(object,movie&&!VideoOwnsPromptFrame()&&TitlePromptVisible(movie));
+    const bool title_screen = movie&&!VideoOwnsPromptFrame()&&TitlePromptVisible(movie);
+    condemned2::ObserveTitleScreen(object,title_screen);
+    if (title_screen) rexglue_guide::live::ObserveTitlePrompt();
     if (movie) { condemned2::UpdateMainMenuQuit(movie); MainMenuHeader(movie); }
     static thread_local std::unordered_map<uint32_t, unsigned> observations;
     if (diag::Enabled() && observations.size() < 64) {
@@ -995,8 +1051,10 @@ PPC_FUNC(sub_8221AE28) {
         condemned2::OptionsDrawScope options_draw(movie, condemned2::SettingsMenuDrawReady());
         condemned2::ViewHudDraw hud_draw(ctx, movie);
         if (movie && !VideoOwnsPromptFrame()) {
+            condemned2::ObserveNetworkMenu(movie,title_screen);
             if (movies.size() > 64) movies.clear();
             Prompts prompts(movie, movies[object],ctx);
+            ScanDraw scan(movie,state);
             prompts.PauseBackdrop();
             if(state.device == condemned2::PromptDevice::KeyboardMouse||state.family!=input::PadFamily::Xbox) {
                 if (movie.Visible("_root.player.c_Prompts")) prompts.Menus("_root.player.c_Prompts",state);

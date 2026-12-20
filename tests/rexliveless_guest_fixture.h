@@ -88,7 +88,12 @@ uint32_t AllocSystem(uint32_t size, uint32_t align) {
 }
 void FreeSystem(uint32_t address) { allocations.erase(address); }
 }
-namespace xam { void Notify(uint32_t, uint32_t) {} }
+namespace xam {
+inline void (*observe_notify)(uint32_t, uint32_t) = nullptr;
+void Notify(uint32_t id, uint32_t data) {
+  if (observe_notify) observe_notify(id, data);
+}
+}
 namespace logx { void Write(Level, const char*, ...) {} }
 namespace rexglue_guide::live {
 void RequestGamercard(uint64_t) {}

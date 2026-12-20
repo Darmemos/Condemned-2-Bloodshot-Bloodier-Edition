@@ -1,3 +1,7 @@
+#define COMBAT_PATH L"C2_COMBAT_PAD"
+#include "../combat_log.h"
+#undef COMBAT_PATH
+
 #include <array>
 #include <atomic>
 
@@ -85,6 +89,11 @@ XAM_EXPORT(0x191, XamInputGetState) {
     }
     W32(a[2], g_packet[port]);
     PutGamepad(a[2] + kStateGamepad, p);
+        if(port==0){
+            static std::atomic_uint previous{0};
+            unsigned v=(p.left_trigger>=30?2:0)|(p.right_trigger>=30?4:0);
+            if(previous.exchange(v)!=v)combat(1,v==6?1:v);
+        }
     return kErrorSuccess;
 }
 

@@ -1,4 +1,8 @@
 #include "menu_mouse_hooks.h"
+#include "main_menu_availability.h"
+#include "../../third_party/rexliveless/src/live_sessions.h"
+#include <atomic>
+#include <chrono>
 #include "app/app.h"
 #include "native_gfx.h"
 #include "native_menu_geometry.h"
@@ -791,13 +795,103 @@ Target Find(Movie& movie, Point point, bool player) {
 }
 }
 
+namespace {
+using NetworkScreen = rexglue_guide::sessions::Screen;
+std::atomic<NetworkScreen> observed{NetworkScreen::Unobserved};
+// The network service can stay active through loading and gameplay. Only
+// display the build when the game actually draws a multiplayer menu.
+std::atomic<bool> multiplayer_menu_drawn{false};
+rexglue_guide::sessions::MenuTransition transition;
+bool system_link = false;
+
+bool FrontendActive() {
+    return mem::IsCommitted(0x82936328) && kernel::R32(0x82936328) == 1 &&
+        mem::IsCommitted(0x829363E4) && !kernel::R8(0x829363E4) &&
+        mem::IsCommitted(0x829361D8) && !kernel::R8(0x829361D8);
+}
+}
+
+void ObserveNetworkMenu(gfx::Movie& movie, bool title_screen) {
+    using namespace mouse_menu;
+    if (title_screen) {
+        multiplayer_menu_drawn = false;
+        observed = NetworkScreen::Offline;
+        return;
+    }
+    double frame;
+    if (FrontendActive() && movie.Number("_root.Menu_main_m._currentframe",frame)) {
+        const auto context = ActiveContext(movie,false);
+        switch (context) {
+        case Context::SystemLink:
+            multiplayer_menu_drawn = true;
+            system_link = true;
+            observed = NetworkScreen::Offline;
+            break;
+        case Context::Main:
+            system_link = false;
+            if (InstantActionPending() || Flag(movie,"_root.g_MainMenu.m_bIsQueryDialogUp") ||
+                Flag(movie,"_root.g_MainMenu.m_bIsJoining") || Flag(movie,"_root.g_MainMenu.m_bQueryingMPAllowed"))
+                observed = NetworkScreen::Menu;
+            else if (Flag(movie,"_root.allowUserInput") && Shown(movie,"_root.Menu_main_m.StartMenuText"))
+                observed = NetworkScreen::Offline;
+            break;
+        case Context::Single: case Context::FightClub: case Context::Difficulty:
+        case Context::Extras: case Context::Options: case Context::Achievements:
+        case Context::Unlockables: case Context::FirstGamma:
+            observed = NetworkScreen::Offline;
+            break;
+        case Context::Multiplayer: case Context::XboxLive: case Context::Ranked: case Context::MainFilters:
+            multiplayer_menu_drawn = true;
+            system_link = false;
+            observed = NetworkScreen::Menu;
+            break;
+        case Context::Join: case Context::Create: {
+            multiplayer_menu_drawn = true;
+            if (system_link) { observed = NetworkScreen::Offline; break; }
+            // The filters, search progress, joining and exit all reuse the
+            // server-list movie. Only SELECT with the rows visible is browsing.
+            double state;
+            const bool browsing = context == Context::Join &&
+                movie.Number("_global.CJoinMenu.m_State",state) && state == 0 &&
+                !MultiplayerModal(movie,context) && Shown(movie,"_root.g_JoinMenu.m_mcMenu");
+            observed = browsing ? NetworkScreen::Browser : NetworkScreen::Menu;
+            break;
+        }
+        default: break;
+        }
+    }
+    if (!rexglue_guide::sessions::HasActiveSession()) return;
+    const auto lobby = ActiveContext(movie,true);
+    if (lobby != Context::PlayerLobby && lobby != Context::PlayerPostLobby) return;
+    multiplayer_menu_drawn = true;
+    const bool post = lobby == Context::PlayerPostLobby;
+    const std::string owner = post ? "_root.player.g_PostGameLobbyMenu" : "_root.player.g_LobbyMenu";
+    double type, a, b;
+    // A paused round has a similar movie but lobby type 2. Any ambiguity,
+    // including a second local player, protects the session.
+    const bool alone = movie.Number(owner+".m_LobbyType",type) && type == (post ? 1 : 0) &&
+        !Flag(movie,owner+".isExiting") && movie.Number(owner+".m_CurNumPlayersTeam1",a) &&
+        movie.Number(owner+".m_CurNumPlayersTeam2",b) && ((a == 1 && b == 0) || (a == 0 && b == 1));
+    if (observed != NetworkScreen::SharedLobby)
+        observed = alone ? NetworkScreen::SoloLobby : NetworkScreen::SharedLobby;
+}
+
+void PublishNetworkMenu() {
+    // A Swap with no menu is normal while creating and joining a match.
+    // Explicit exits above end service immediately. During a gap only an
+    // already active multiplayer visit can carry over to the session.
+    const auto frame = observed.exchange(NetworkScreen::Unobserved);
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const bool session = rexglue_guide::sessions::HasActiveSession();
+    const auto screen = transition.Advance(frame, now, session);
+    rexglue_guide::sessions::SetScreen(screen, multiplayer_menu_drawn.exchange(false));
+}
+
 bool CanActivateMainMenu(gfx::Movie& movie) {
     using namespace mouse_menu;
     // Retained frontend aliases also draw during gameplay. Use the title's
     // authoritative frontend/loading/attract state before traversing owners.
-    if (!movie || !mem::IsCommitted(0x82936328) || kernel::R32(0x82936328) != 1 ||
-        !mem::IsCommitted(0x829363E4) || kernel::R8(0x829363E4) ||
-        !mem::IsCommitted(0x829361D8) || kernel::R8(0x829361D8) ||
+    if (!movie || !FrontendActive() ||
         ActiveContext(movie,false) != Context::Main || !Flag(movie,"_root.allowUserInput") ||
         !Shown(movie,"_root.Menu_main_m.StartMenuText") || Modal(movie,false,Context::Main)) return false;
     return true;
@@ -805,9 +899,7 @@ bool CanActivateMainMenu(gfx::Movie& movie) {
 
 bool CanActivateMultiplayerMenu(gfx::Movie& movie) {
     using namespace mouse_menu;
-    if (!movie || !mem::IsCommitted(0x82936328) || kernel::R32(0x82936328) != 1 ||
-        !mem::IsCommitted(0x829363E4) || kernel::R8(0x829363E4) ||
-        !mem::IsCommitted(0x829361D8) || kernel::R8(0x829361D8) ||
+    if (!movie || !FrontendActive() ||
         ActiveContext(movie,false) != Context::Multiplayer || !Flag(movie,"_root.allowUserInput") ||
         !Shown(movie,"_root.Menu_main_m.multiMenuS1_MC.theMenu_MC") || Modal(movie,false,Context::Multiplayer)) return false;
     return true;

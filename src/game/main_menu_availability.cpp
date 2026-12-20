@@ -1,4 +1,5 @@
 #include "main_menu_availability.h"
+#include <chrono>
 #include "menu_mouse_hooks.h"
 #include "native_gfx.h"
 #include "common/rexliveless.h"
@@ -10,6 +11,16 @@ using gfx::Value;
 constexpr const char* owner="_root.g_MainMenu";
 const std::string filters="_root.c_Prompts.m_RootObject.left_prompt_left";
 constexpr const char* multi_owner="_root.g_MultiMenu";
+
+// Game thread only. Never retain a Movie across frames.
+using Clock = std::chrono::steady_clock;
+enum class Entry { Idle, Requested, Guide, Connecting, Instant };
+Entry entry = Entry::Idle;
+Clock::time_point deadline;
+bool LiveFocused(Movie& movie) {
+    double focus;
+    return movie.Number(std::string(multi_owner)+".m_nFocusIndex",focus) && focus==0;
+}
 
 void AvailabilityNumber(Movie& movie,const std::string& path,const std::string& saved,bool online,double unavailable) {
     double original;
@@ -39,8 +50,10 @@ bool MultiplayerLabels(Movie& movie) {
 
 }
 
+bool InstantActionPending() { return entry == Entry::Instant && Clock::now() <= deadline; }
+
 MainMenuAvailabilityDraw::MainMenuAvailabilityDraw(gfx::Movie& target):movie(target) {
-    if(RexLivelessOnline()||!CanActivateMainMenu(movie)||!MainFocus(movie,2,"instantaction")||
+    if(RevivalSignedIn()||!CanActivateMainMenu(movie)||!MainFocus(movie,2,"instantaction")||
        !movie.LiveClip(filters)||!movie.Visible(filters))return;
     std::string text;
     constexpr const char* token="#ScreenMulti_FiltersTab";
@@ -58,27 +71,49 @@ MainMenuAvailabilityDraw::~MainMenuAvailabilityDraw() {
 void UpdateMainMenuAvailability(gfx::Movie& movie) {
     const bool online=RexLivelessOnline();
     if(CanActivateMultiplayerMenu(movie)&&MultiplayerLabels(movie)){
-        for(const char* field:{"Host_txt","Host_txt2"}){
-            const std::string path=std::string(multi_owner)+".m_mcMenu."+field;
-            AvailabilityNumber(movie,path+"._alpha",path+"._c2LiveAlpha",online,30);
+        if(entry!=Entry::Idle) {
+            if(!LiveFocused(movie)) entry=Entry::Idle;
+            else if(RexLivelessInputHeld()) entry=Entry::Guide;
+            else if(online) {
+                entry=Entry::Idle;
+                movie.Invoke(std::string(multi_owner)+".HandleKeyDown",{Value::Number(13)});
+                return;
+            } else if(entry==Entry::Guide) {
+                entry=RevivalSignedIn() ? Entry::Connecting : Entry::Idle;
+                deadline=Clock::now()+std::chrono::seconds(8);
+            } else if(Clock::now()>deadline) entry=Entry::Idle;
         }
     }
     if(!CanActivateMainMenu(movie))return;
+    if(InstantActionPending() && MainFocus(movie,2,"instantaction")) {
+        if(!online) return;
+        entry=Entry::Idle;
+        movie.Invoke(std::string(owner)+".HandleKeyDown",{Value::Number(13)});
+        return;
+    }
+    entry=Entry::Idle;
     std::string instant;
     if(movie.Text(std::string(owner)+".m_FrameLabels.2",instant)&&instant=="instantaction"){
         const std::string row=std::string(owner)+".m_mcMenu.Main_InstantAction_MC";
         if(movie.LiveClip(row)){
-            AvailabilityNumber(movie,row+"._alpha",row+"._c2LiveAlpha",online,30);
-            AvailabilityNumber(movie,row+".baseText_MC.label_Txt.textColor",row+"._c2LiveColor",online,0x888888);
+            AvailabilityNumber(movie,row+"._alpha",row+"._c2LiveAlpha",RevivalSignedIn(),30);
+            AvailabilityNumber(movie,row+".baseText_MC.label_Txt.textColor",row+"._c2LiveColor",RevivalSignedIn(),0x888888);
         }
     }
 
 }
 
 bool HandleUnavailableMainMenuKey(gfx::Movie& movie,uint32_t key) {
+    if(key==27 || key==38 || key==40) entry=Entry::Idle;
     if(RexLivelessOnline()||(key!=13&&key!=16))return false;
     if(CanActivateMainMenu(movie)){
-        if(MainFocus(movie,2,"instantaction"))return true;
+        if(MainFocus(movie,2,"instantaction")){
+            if (!RevivalSignedIn()) return true;
+            if (key==16) return false;
+            entry=Entry::Instant;
+            deadline=Clock::now()+std::chrono::seconds(8);
+            return true;
+        }
         if(key==13&&MainFocus(movie,1,"multiplayer")){
             // Use the native entry so the MP database, stack and Back cleanup
             // remain intact; only its Xbox Live sign-in prerequisite is skipped.
@@ -90,9 +125,11 @@ bool HandleUnavailableMainMenuKey(gfx::Movie& movie,uint32_t key) {
         }
         return false;
     }
-    double focus;
-    // System Link retains the native cable check and LAN-only lifecycle.
-    return key==13&&CanActivateMultiplayerMenu(movie)&&MultiplayerLabels(movie)&&
-        movie.Number(std::string(multi_owner)+".m_nFocusIndex",focus)&&focus==0;
+    if(key!=13 || !CanActivateMultiplayerMenu(movie) || !MultiplayerLabels(movie) || !LiveFocused(movie))
+        return false;
+    entry=RevivalSignedIn() ? Entry::Connecting : Entry::Requested;
+    deadline=Clock::now()+std::chrono::seconds(8);
+    if (entry==Entry::Requested) RequestRevivalSignIn();
+    return true;
 }
 }

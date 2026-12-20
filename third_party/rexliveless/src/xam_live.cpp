@@ -29,6 +29,7 @@ namespace rexglue_guide::live {
 namespace {
 
 std::mutex g_mutex;
+std::atomic<SigninChange> g_last_change{SigninChange::Profile};
 Backend* g_backends[kMaxUsers] = {};
 std::vector<std::function<void(Backend&)>> g_work;
 
@@ -38,6 +39,11 @@ LiveSnapshot Snapshot(int user) {
   std::lock_guard lock(g_mutex);
   if (user < 0 || user >= kMaxUsers || !g_backends[user]) return LiveSnapshot{};
   return g_backends[user]->Snapshot();
+}
+
+PacketIdentity NetworkIdentity() {
+  std::lock_guard lock(g_mutex);
+  return g_backends[0] ? g_backends[0]->NetworkIdentity() : PacketIdentity{};
 }
 
 bool Online() {
@@ -50,8 +56,18 @@ void Post(std::function<void(Backend&)> work) {
   g_work.push_back(std::move(work));
 }
 
-void NotifySigninChanged() {
+const char* IdleDialogText() {
+  switch (g_last_change.load()) {
+    case SigninChange::IdleLobby: return "Lobby closed after 5 minutes alone. Open Multiplayer to reconnect.";
+    case SigninChange::IdleMenu: return "Disconnected after 5 minutes of inactivity. Open Multiplayer to reconnect.";
+    default: return nullptr;
+  }
+}
+
+void NotifySigninChanged(SigninChange change) {
   if (!kernel::g_base) return;
+  g_last_change.store(change);
+  if (change != SigninChange::Profile || !Snapshot().signed_in) sessions::OnSignOut();
   // XN_SYS_SIGNINCHANGED with the signed-in user mask: titles re-read the
   // profiles, as when a different profile signs in on a console. Player 1
   // always has the runtime's profile; players 2-4 only a Guide one.
@@ -59,7 +75,12 @@ void NotifySigninChanged() {
   for (int user = 1; user < kMaxUsers; ++user) {
     if (Snapshot(user).signed_in) mask |= 1u << user;
   }
+  // The title handles sign-in and logon loss as separate modal errors.
   guest::Broadcast(0x0000000A, mask);
+  if (change == SigninChange::IdleMenu || change == SigninChange::IdleLobby) {
+    RG_INFO("RexLiveless: idle sign-in change delivered");
+    return;
+  }
   // XN_LIVE_CONNECTIONCHANGED: titles track LIVE logon from this (TiP only
   // enables its LIVE features after XONLINE_S_LOGON_CONNECTION_ESTABLISHED).
   guest::Broadcast(0x02000001, Online() ? 0x001510F0u : 0x001510F1u);

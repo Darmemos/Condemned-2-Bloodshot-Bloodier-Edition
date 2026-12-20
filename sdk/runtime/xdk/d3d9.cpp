@@ -1207,6 +1207,7 @@ HLE_FUNC(D3DDevice_Swap) {
     const bool tracing = trace.Active();
     std::array<double, 6> at{};
     if (tracing) at[0] = FramePacingTrace::Now();
+    if (app::kGame.before_focus_pause) app::kGame.before_focus_pause();
     app::WaitWhileUnfocused();
     app::SplashFirstFrame();
     app::HandoverSwap();

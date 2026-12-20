@@ -179,8 +179,18 @@ struct GameInfo {
     void (*begin_ui_frame)(uint64_t id);
     // Optional host services cleanup before process exit, while guest memory/UI still exist.
     void (*shutdown)() = nullptr;
+    // Optional title networking outside the built-in System Link sockets. Polled at every Swap.
+    bool (*network_session_active)() = nullptr;
+    // Swap thread while the title is paused. No graphics context or input.
+    void (*paused_service_tick)() = nullptr;
+    void (*before_focus_pause)() = nullptr;
 };
 extern const GameInfo kGame;
+
+// System Link uses the runtime sockets. Title-managed transports have their own lifecycle.
+inline bool PauseOnFocusLoss() {
+    return Get().pause_on_focus_loss && !(kGame.network_session_active && kGame.network_session_active());
+}
 
 // sleeps out the rest of the frame for the fps cap
 void Pace();

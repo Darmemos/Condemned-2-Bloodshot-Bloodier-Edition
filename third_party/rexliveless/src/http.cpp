@@ -1,4 +1,5 @@
 #include "http.h"
+#include "lan_mode.h"
 
 #include <algorithm>
 #include <cctype>
@@ -117,6 +118,11 @@ Response RequestTls(const Endpoint& endpoint, const std::string& method, const s
     return response;
   };
   if (!request) return finish("Can't find the RexLiveless server.");
+  if (endpoint.host == "rexliveless.xyz") {
+    DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    if (!WinHttpSetOption(request,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))
+      return finish("Unable to disable account redirects.");
+  }
   WinHttpSetTimeouts(request, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
 
   std::string headers;
@@ -437,7 +443,7 @@ Response Request(const Endpoint& endpoint, const std::string& method, const std:
     Response r = at.tls ? RequestTls(at, m, p, b, t, content_type, timeout_ms)
                         : RequestPlain(at, m, p, b, t, content_type, timeout_ms, &location);
     const bool redirect = r.status == 301 || r.status == 302 || r.status == 303 || r.status == 307 || r.status == 308;
-    if (!redirect || location.empty() || hop == 3) return r;
+    if (lan_mode::Picker() || !redirect || location.empty() || hop == 3) return r;
     if (location[0] == '/') {
       p = location;
     } else {
@@ -470,6 +476,7 @@ void Worker::Post(Endpoint endpoint, std::string method, std::string path, std::
                   std::string token, Done done, std::string content_type) {
   {
     std::lock_guard lock(mutex_);
+    if (!enabled_) return;
     jobs_.push_back({std::move(endpoint), std::move(method), std::move(path), std::move(body), std::move(token),
                      std::move(content_type), std::move(done)});
     ++in_flight_;
@@ -496,16 +503,18 @@ size_t Worker::pending() const {
 void Worker::Run() {
   for (;;) {
     Job job;
+    uint64_t epoch;
     {
       std::unique_lock lock(mutex_);
       cv_.wait(lock, [this] { return stop_ || !jobs_.empty(); });
       if (stop_) return;
       job = std::move(jobs_.front());
+      epoch = epoch_;
       jobs_.pop_front();
     }
     Response response = Request(job.endpoint, job.method, job.path, job.body, job.token, job.content_type);
     std::lock_guard lock(mutex_);
-    done_.emplace_back(std::move(job.done), std::move(response));
+    if (epoch == epoch_) done_.emplace_back(std::move(job.done), std::move(response));
     --in_flight_;
   }
 }

@@ -16,6 +16,8 @@ namespace rexglue_guide {
 
 // Gamerpic numbers from here up are pictures uploaded to the server.
 constexpr int kFirstServerGamerpic = 1000;
+inline constexpr char kIdleWarning[] = "Going offline soon. Press a button to stay.";
+inline constexpr char kSoloWarning[] = "Lobby closes in 30 seconds if you stay alone.";
 
 struct Profile {
   std::string gamertag;
@@ -145,6 +147,7 @@ struct PlayedGameDetail {
 struct LiveSnapshot {
   bool signed_in = false;
   bool connected = false;
+  bool local_only = false;
   Profile me;
   std::vector<Friend> friends;
   std::string public_ip;
@@ -157,12 +160,23 @@ struct LiveSnapshot {
   std::string relay_key;    // 16 bytes, hex: authorises relay registrations
 };
 
+// Packet headers need just these fields. Avoid copying tokens, profile data
+// and the whole friends list for each datagram.
+struct PacketIdentity {
+  uint64_t xuid = 0;
+  std::string public_ip;
+};
+
 class Backend {
  public:
   virtual ~Backend() = default;
 
   // Finishes pending requests and raises events. Called every frame.
   virtual void Update(double now) = 0;
+  // True only on the tick an opted-in service goes idle. Preserve the saved login.
+  virtual bool CheckIdle(double, bool, bool, bool paused = false) { return false; }
+  virtual void SetMultiplayerActive(bool) {}
+  virtual void ExpireSoloLobby() {}
 
   // Account
   virtual bool signed_in() const = 0;
@@ -271,7 +285,14 @@ class Backend {
   // Empty when talking to the RexLiveless server; otherwise the server it is
   // talking to instead (a local one, say), which the Guide warns about.
   virtual std::string unofficial_server() const = 0;
+  virtual bool lan_picker() const { return false; }
+  virtual std::string lan_address() const { return {}; }
+  virtual std::string SetLanAddress(const std::string&) { return "LAN mode is off."; }
   virtual LiveSnapshot Snapshot() const = 0;
+  virtual PacketIdentity NetworkIdentity() const {
+    const auto snapshot = Snapshot();
+    return {snapshot.signed_in ? snapshot.me.xuid : 0, snapshot.public_ip};
+  }
 
   // Raised from Update() for anything that should pop a toast.
   std::function<void(const Notification&)> on_notification;

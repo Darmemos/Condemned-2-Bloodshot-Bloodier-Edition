@@ -1,3 +1,7 @@
+#define COMBAT_PATH L"C2_COMBAT_NET"
+#include "../../../sdk/runtime/combat_log.h"
+#undef COMBAT_PATH
+
 // Sockets and XNet for titles, in place of the rexglue runtime's.
 //
 // Sockets are native sockets in a table of our own. XNet addressing works the
@@ -10,6 +14,9 @@
 // broadcasts go to every slot, so System Link works between them too.
 
 #include "net.h"
+#include "lan_clock.h"
+#include "lan_mode.h"
+#include <random>
 
 #include <algorithm>
 #include <array>
@@ -76,6 +83,47 @@ constexpr int kSendFlags = MSG_NOSIGNAL;
 using namespace rexglue_guide::guest;
 
 namespace rexglue_guide::net {
+namespace {
+
+using TrafficClock = std::chrono::steady_clock;
+std::atomic<bool> trace_traffic{false};
+std::mutex traffic_mutex;
+TrafficSample traffic{};
+TrafficClock::time_point last_received{};
+
+template<class Update>
+inline void CountTraffic(Update update) {
+  if (!trace_traffic.load(std::memory_order_relaxed)) return;
+  std::lock_guard lock(traffic_mutex);
+  if (trace_traffic.load(std::memory_order_relaxed)) update(traffic);
+}
+}  // namespace
+
+void SetTrafficTracing(bool enabled) {
+  std::lock_guard lock(traffic_mutex);
+  traffic = {};
+  last_received = {};
+  trace_traffic.store(enabled, std::memory_order_relaxed);
+}
+
+TrafficSample TakeTrafficSample(bool reset_gap) {
+  std::lock_guard lock(traffic_mutex);
+  TrafficSample result = traffic;
+  traffic = {};
+  if (last_received != TrafficClock::time_point{})
+    result.since_rx_ms = std::chrono::duration_cast<std::chrono::milliseconds>(TrafficClock::now() - last_received).count();
+  if (reset_gap) last_received = {};
+  return result;
+}
+
+uint32_t RecordMembership(bool join, uint32_t result) {
+  CountTraffic([&](TrafficSample& t) {
+    if (join) { ++t.joins; t.join_fail += result != 0; }
+    else { ++t.leaves; t.leave_fail += result != 0; }
+  });
+  return result;
+}
+
 namespace {
 
 // ------------------------------------------------------------- platform --
@@ -237,9 +285,10 @@ bool IsLocalAddress(uint32_t ip) {
   return std::find(local.begin(), local.end(), ip) != local.end();
 }
 
-// Title ports are the System Link pair 1000/1001; the slot stride leaves room
-// for titles that use a few ports around them.
+// Condemned 2 binds all three ports. Pick one free slot for the entire group
+// before publishing our address, so a busy third port cannot break a join.
 constexpr uint16_t kBasePort = 1001;
+constexpr std::array<uint16_t, 3> kTitlePorts{kBasePort - 1, kBasePort, kBasePort + 1};
 constexpr uint16_t kSlotStride = 10;
 constexpr uint16_t kSlotCount = 8;
 
@@ -275,6 +324,12 @@ void ReleaseReservation(uint16_t port) {
 
 uint64_t MachineHash() {
   static const uint64_t hash = [] {
+    // Two Decks can share a hostname and the same port. Give each game
+    // process a fresh synthetic adapter ID, stable until that process exits.
+    if (lan_mode::Picker()) {
+      std::random_device random;
+      return (static_cast<unsigned long long>(random()) << 32) | random();
+    }
     char host[256] = {};
 #if defined(_WIN32)
     DWORD len = sizeof(host);
@@ -330,12 +385,21 @@ Kid ReadKid(const uint8_t* p) {
 
 uint32_t TokenFor(const XnAddr& addr, const Kid& kid) {
   std::lock_guard lock(g_peers_mutex);
+  // Consecutive packets usually come from the same peer. Revalidate the
+  // association under the lock so shutdown and new session IDs remain safe.
+  static thread_local uint32_t last_token = 0;
+  if (const auto it = g_peers.find(last_token); it != g_peers.end() &&
+      it->second.addr.SameMachine(addr) && it->second.kid == kid) {
+    it->second.addr = addr;
+    return last_token;
+  }
   uint32_t observed_ip = 0;
   std::array<ObservedPort, 4> observed_ports{};
   for (auto& [token, peer] : g_peers) {
     if (!peer.addr.SameMachine(addr)) continue;
     if (peer.kid == kid) {
       peer.addr = addr;
+      last_token = token;
       return token;
     }
     if (peer.observed_ip) {
@@ -345,6 +409,7 @@ uint32_t TokenFor(const XnAddr& addr, const Kid& kid) {
   }
   const uint32_t token = g_next_token++;
   g_peers[token] = {addr, kid, observed_ip, observed_ports};
+  last_token = token;
   return token;
 }
 
@@ -389,9 +454,11 @@ void NoteObserved(uint32_t token, uint32_t ip, uint16_t title_port, uint16_t por
   std::lock_guard lock(g_peers_mutex);
   auto it = g_peers.find(token);
   if (it == g_peers.end()) return;
+  if (it->second.observed_ip == ip && (!title_port || ObservedPortFor(it->second, title_port) == port)) return;
   const XnAddr addr = it->second.addr;
   for (auto& [t, peer] : g_peers) {
     if (!peer.addr.SameMachine(addr)) continue;
+    if (peer.observed_ip != ip) peer.observed_ports = {};
     peer.observed_ip = ip;
     if (!title_port) continue;
     ObservedPort* slot = nullptr;
@@ -424,19 +491,20 @@ constexpr uint32_t kServerToken = 0xAC000001;
 // still read.
 constexpr uint8_t kMagic[4] = {'R', 'X', 'S', '3'};
 constexpr size_t kHeaderSize = 54;
+static_assert(kHeaderSize == lan_packet::Full);
 constexpr uint8_t kMagicV2[4] = {'R', 'X', 'S', '2'};
 constexpr size_t kHeaderSizeV2 = 52;
 constexpr uint8_t kMagicV1[4] = {'R', 'X', 'S', 'L'};
 constexpr size_t kHeaderSizeV1 = 44;
 std::atomic<uint32_t> g_sequence{std::random_device{}()};
 
-void WriteHeader(uint8_t* out, uint32_t sequence, const Kid& kid, uint16_t title_port) {
+void WriteHeader(uint8_t* out, uint32_t sequence, const Kid& kid, uint16_t title_port, const XnAddr& local) {
   rexglue_guide::guest::Copy(out, kMagic, 4);
   out[4] = uint8_t(sequence >> 24);
   out[5] = uint8_t(sequence >> 16);
   out[6] = uint8_t(sequence >> 8);
   out[7] = uint8_t(sequence);
-  LocalXnAddr().Write(out + 8);
+  local.Write(out + 8);
   rexglue_guide::guest::Copy(out + 44, kid.data(), kid.size());
   out[52] = uint8_t(title_port >> 8);
   out[53] = uint8_t(title_port);
@@ -544,6 +612,7 @@ sockaddr_in Native(uint32_t ip_net, uint16_t port) {
 }
 
 int SendNative(native_t fd, const void* data, size_t size, const sockaddr_in& to) {
+  if (lan_mode::Hub() && !lan_mode::Allowed(ntohl(to.sin_addr.s_addr), true)) return -1;
   return int(sendto(fd, static_cast<const char*>(data), int(size), 0, reinterpret_cast<const sockaddr*>(&to), sizeof(to)));
 }
 
@@ -551,7 +620,7 @@ int SendNative(native_t fd, const void* data, size_t size, const sockaddr_in& to
 
 // Players on different networks often can't reach each other directly, so
 // datagrams for a peer behind another public address also go through the
-// RexLiveless relay until the peer is heard from directly. Every title UDP
+// RexLiveless relay when available. Every title UDP
 // socket registers with the relay every few seconds, which also keeps its NAT
 // mapping open. Copies arriving both ways are dropped as duplicates.
 //   RXRG xuid key(16) port   registration (port: the title's, before offset)
@@ -660,17 +729,15 @@ void StartRelayRegistration(const Sock& s) {
   if (relay.ok) RegisterWithRelay(s.fd, s.title_port, relay);
 }
 
-void SendViaRelay(native_t fd, const Relay& relay, uint64_t xuid, uint16_t title_port, uint16_t from_port,
-                  const uint8_t* packet, size_t size) {
-  std::vector<uint8_t> msg(kRelayHeaderSize + size);
-  rexglue_guide::guest::Copy(msg.data(), "RXRL", 4);
-  PutXuid(msg.data() + 4, xuid);
+int SendViaRelay(native_t fd, const Relay& relay, uint64_t xuid, uint16_t title_port, uint16_t from_port,
+                 uint8_t* msg, size_t size) {
+  rexglue_guide::guest::Copy(msg, "RXRL", 4);
+  PutXuid(msg + 4, xuid);
   msg[12] = uint8_t(title_port >> 8);
   msg[13] = uint8_t(title_port);
   msg[14] = uint8_t(from_port >> 8);
   msg[15] = uint8_t(from_port);
-  rexglue_guide::guest::Copy(msg.data() + kRelayHeaderSize, packet, size);
-  SendNative(fd, msg.data(), msg.size(), relay.addr);
+  return SendNative(fd, msg, kRelayHeaderSize + size, relay.addr);
 }
 
 // The title server takes a connection only if it opens with "RXAU", the
@@ -713,30 +780,45 @@ bool ConnectTitleServer(Sock& s, const sockaddr_in& to) {
 
 // A datagram for a peer, a broadcast, or a plain address.
 int SendDatagram(Sock& s, const uint8_t* data, uint32_t size, const GuestAddr& to) {
-  const bool broadcast = to.addr == 0xFFFFFFFFu || (to.addr & 0xFFu) == 0xFFu;
   Peer peer;
-  const bool is_peer = !broadcast && LookupToken(to.addr, &peer);
+  // A mapped IN_ADDR is opaque, including tokens whose last byte is 0xFF.
+  const bool is_peer = LookupToken(to.addr, &peer);
+  const bool broadcast = !is_peer && (to.addr & 0xFFu) == 0xFFu;
   if (!broadcast && !is_peer) {
     const int sent = SendNative(s.fd, data, size, Native(htonl(to.addr), to.port));
     if (sent < 0) t_last_error = NativeError();
     return sent;
   }
 
-  std::vector<uint8_t> packet(kHeaderSize + size);
-  WriteHeader(packet.data(), g_sequence.fetch_add(1), is_peer ? peer.kid : Kid{}, s.title_port);
-  rexglue_guide::guest::Copy(packet.data() + kHeaderSize, data, size);
+  // Keep headroom for RXRL so the direct and relay paths share one payload.
+  constexpr size_t max_udp = 65507;
+  if (size > max_udp - kHeaderSize) {
+    t_last_error = kWsaEMsgSize;
+    if (is_peer) CountTraffic([](TrafficSample& t) { ++t.tx_fail; });
+    return -1;
+  }
+  thread_local std::vector<uint8_t> storage(kRelayHeaderSize + max_udp);
+  uint8_t* packet = storage.data() + kRelayHeaderSize;
+  const auto local = LocalXnAddr();
+  WriteHeader(packet, g_sequence.fetch_add(1, std::memory_order_relaxed), is_peer ? peer.kid : Kid{}, s.title_port, local);
+  // RXS3 + XNADDR.online[12..19]. Only edit the outgoing peer wrapper.
+  bool compact = false;
+  if (is_peer && lan_clock::Enabled() && !std::memcmp(packet + 36, "\0\0\0\0\0\0\0\0", 8))
+    lan_clock::display.Write(packet + 36, peer.kid, local.Xuid(), peer.addr.Xuid(), std::chrono::steady_clock::now(), &compact);
+  const Relay relay = is_peer ? CurrentRelay() : Relay{};
+  const bool relayed = is_peer && UseRelay(peer, relay);
+  const size_t header = compact && !relayed ? lan_packet::Pack(packet) : kHeaderSize;
+  const size_t packet_size = header + size;
+  if (size) rexglue_guide::guest::Copy(packet + header, data, size);
 
   if (is_peer) {
     const uint16_t offset = peer.addr.port_online >= kBasePort ? uint16_t(peer.addr.port_online - kBasePort) : 0;
     uint32_t ip = peer.observed_ip ? peer.observed_ip : (peer.addr.ina ? peer.addr.ina : peer.addr.ina_online);
     if (IsLocalAddress(ip) || IsLocalAddress(peer.addr.ina)) ip = htonl(INADDR_LOOPBACK);
     // Same public address means same NAT: use the LAN address instead.
-    const auto live = live::Snapshot();
     if (!IsLocalAddress(ip) && peer.addr.ina && peer.addr.ina_online && !peer.observed_ip &&
         peer.addr.ina_online != peer.addr.ina) {
-      uint32_t mine = 0;
-      inet_pton(AF_INET, live.public_ip.c_str(), &mine);
-      ip = peer.addr.ina_online == mine ? peer.addr.ina : peer.addr.ina_online;
+      ip = peer.addr.ina_online == local.ina_online ? peer.addr.ina : peer.addr.ina_online;
     }
     // Back to the port its datagrams came from: a router that rewrote the
     // sender's port lets replies in only there.
@@ -744,14 +826,19 @@ int SendDatagram(Sock& s, const uint8_t* data, uint32_t size, const GuestAddr& t
     if (peer.observed_ip && ip == peer.observed_ip) {
       if (const uint16_t observed = ObservedPortFor(peer, to.port)) port = observed;
     }
-    const Relay relay = CurrentRelay();
-    const bool relayed = UseRelay(peer, relay);
-    if (!(relayed && ForceRelay()) &&
-        SendNative(s.fd, packet.data(), packet.size(), Native(ip, port)) < 0 && !relayed) {
+    combat(4,(uint32_t(packet[4])<<24)|(uint32_t(packet[5])<<16)|(uint32_t(packet[6])<<8)|packet[7],size);
+    const bool sent = !(relayed && ForceRelay()) && SendNative(s.fd, packet, packet_size, Native(ip, port)) >= 0;
+    const bool forwarded = relayed && SendViaRelay(s.fd, relay, peer.addr.Xuid(), to.port, s.title_port,
+                                                 storage.data(), packet_size) >= 0;
+    if (!sent && !forwarded) {
       t_last_error = NativeError();
+      CountTraffic([](TrafficSample& t) { ++t.tx_fail; });
       return -1;
     }
-    if (relayed) SendViaRelay(s.fd, relay, peer.addr.Xuid(), to.port, s.title_port, packet.data(), packet.size());
+    CountTraffic([&](TrafficSample& t) {
+      ++t.tx; t.tx_bytes += size; t.relay_tx += forwarded;
+      if (header < kHeaderSize) { ++t.compact_tx; t.saved_tx_bytes += kHeaderSize - header; }
+    });
     return int(size);
   }
 
@@ -763,16 +850,27 @@ int SendDatagram(Sock& s, const uint8_t* data, uint32_t size, const GuestAddr& t
   targets.push_back(htonl(INADDR_BROADCAST));
   targets.push_back(htonl(INADDR_LOOPBACK));
   for (uint16_t slot = 0; slot < kSlotCount; ++slot) {
-    for (uint32_t ip : targets) SendNative(s.fd, packet.data(), packet.size(), Native(ip, uint16_t(to.port + slot * kSlotStride)));
+    for (uint32_t ip : targets) SendNative(s.fd, packet, packet_size, Native(ip, uint16_t(to.port + slot * kSlotStride)));
   }
   return int(size);
+}
+
+// Only port and machine ID participate in self-broadcast detection. Neither
+// requires a profile lookup, including on a nonblocking poll with no data.
+XnAddr MachineAddress() {
+  XnAddr a;
+  const uint16_t offset = PortOffset();
+  a.port_online = uint16_t(kBasePort + offset);
+  const uint64_t mac = MachineHash() ^ (uint64_t(offset) * 0xD1B54A32D192ED03ULL);
+  for (int i = 0; i < 6; ++i) a.enet[i] = uint8_t(mac >> (i * 8));
+  a.enet[0] = uint8_t((a.enet[0] & 0xFC) | 0x02);
+  return a;
 }
 
 // One datagram for the title: our header stripped and the sender reported by
 // its token. Returns -1 with t_last_error set, like recvfrom.
 int ReceiveDatagram(Sock& s, uint8_t* buf, uint32_t len, uint32_t from_ptr, uint32_t fromlen_ptr) {
   thread_local std::vector<uint8_t> scratch(65536);
-  const XnAddr local = LocalXnAddr();
   for (;;) {
     sockaddr_in src{};
     socklen_t src_len = sizeof(src);
@@ -782,10 +880,15 @@ int ReceiveDatagram(Sock& s, uint8_t* buf, uint32_t len, uint32_t from_ptr, uint
       t_last_error = NativeError();
 #if defined(_WIN32)
       // A port unreachable reply to an earlier send; not the title's business.
-      if (t_last_error == 10054) continue;
+      if (t_last_error == 10054) {
+        CountTraffic([](TrafficSample& t) { ++t.resets; });
+        continue;
+      }
 #endif
+      if (t_last_error != kWsaEWouldBlock) CountTraffic([](TrafficSample& t) { ++t.rx_fail; });
       return -1;
     }
+    if (lan_mode::Hub() && !lan_mode::Allowed(ntohl(src.sin_addr.s_addr), true)) continue;
     XnAddr sender;
     Kid kid{};
     uint32_t sequence = 0;
@@ -801,13 +904,20 @@ int ReceiveDatagram(Sock& s, uint8_t* buf, uint32_t len, uint32_t from_ptr, uint
       payload_size -= uint32_t(kRelayHeaderSize);
     }
     uint16_t sender_title_port = 0;
-    const size_t header_size = ParseHeader(payload, payload_size, &sender, &kid, &sequence, &sender_title_port);
+    uint8_t expanded[kHeaderSize];
+    const bool packed = !relayed && lan_clock::Enabled() && lan_packet::Tagged(payload,payload_size);
+    const size_t wire_size = packed ? lan_packet::Expand(payload,payload_size,expanded) : 0;
+    const uint8_t* header = wire_size ? expanded : payload;
+    const size_t header_size = ParseHeader(header, wire_size ? kHeaderSize : payload_size,
+                                           &sender, &kid, &sequence, &sender_title_port);
     const bool from_peer = header_size != 0;
-    bool deliver = from_peer || !relayed;
+    bool deliver = from_peer || (!relayed && !packed);
     if (deliver && from_peer) {
-      if (sender.SameMachine(local)) {
+      if (sender.SameMachine(MachineAddress())) {
         deliver = false;  // our own broadcast
       } else {
+        const bool clock_tag = header_size == kHeaderSize && sender.Xuid() && lan_clock::DisplayClock::Tagged(sender.online + 12);
+        if (clock_tag) std::memset(sender.online + 12, 0, 8);
         const uint32_t token = TokenForReceived(sender, kid);
         // Noted even for a copy the relay already delivered: it still shows
         // where the peer's socket is reached directly.
@@ -815,22 +925,42 @@ int ReceiveDatagram(Sock& s, uint8_t* buf, uint32_t len, uint32_t from_ptr, uint
           NoteObserved(token, src.sin_addr.s_addr, sender_title_port, ntohs(src.sin_port));
         }
         if (IsDuplicate(token, sequence)) {
+          CountTraffic([](TrafficSample& t) { ++t.duplicates; });
           deliver = false;
         } else {
+          if (clock_tag && lan_clock::Enabled())
+            lan_clock::display.Receive(header + 36, kid, sender.Xuid(), sequence, std::chrono::steady_clock::now(), packed);
           const uint16_t offset = sender.port_online >= kBasePort ? uint16_t(sender.port_online - kBasePort) : 0;
           from_addr = token;
           // The sender's title port, which a router may have rewritten on the way.
           if (!relayed) from_port = sender_title_port ? sender_title_port : (from_port >= offset ? uint16_t(from_port - offset) : from_port);
-          payload += header_size;
-          payload_size -= uint32_t(header_size);
+          const size_t consumed = packed ? wire_size : header_size;
+          payload += consumed;
+          payload_size -= uint32_t(consumed);
+          CountTraffic([&](TrafficSample& t) {
+            const auto now = TrafficClock::now();
+            if (last_received != TrafficClock::time_point{}) {
+              const int64_t gap = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_received).count();
+              t.max_rx_gap_ms = std::max(t.max_rx_gap_ms, gap);
+            }
+            last_received = now;
+            ++t.rx; t.rx_bytes += payload_size; t.relay_rx += relayed;
+            if (packed) { ++t.compact_rx; t.saved_rx_bytes += kHeaderSize - wire_size; }
+          });
         }
       }
     }
     if (deliver) {
+      if(from_peer && payload_size<=len)combat(5,sequence,payload_size);
       const uint32_t copy = std::min(payload_size, len);
-      rexglue_guide::guest::Copy(buf, payload, copy);
+      if (copy) rexglue_guide::guest::Copy(buf, payload, copy);
       WriteAddr(from_ptr, from_addr, from_port);
       if (uint8_t* fl = At(fromlen_ptr)) Store32(fl, 16);
+      if (payload_size > len) {
+        CountTraffic([](TrafficSample& t) { ++t.truncated; });
+        t_last_error = kWsaEMsgSize;
+        return -1;
+      }
       return int(copy);
     }
     // Dropped one. Titles only read after select() said there's data and
@@ -844,7 +974,33 @@ int ReceiveDatagram(Sock& s, uint8_t* buf, uint32_t len, uint32_t from_ptr, uint
   }
 }
 
-// ----------------------------------------------------- overlapped (TCP) --
+// Share scatter and error semantics between synchronous and pending reads.
+// For UDP the truncated prefix belongs to the caller even on WSAEMSGSIZE.
+int ReceiveBuffers(Sock& s, const std::vector<std::pair<uint32_t, uint32_t>>& buffers,
+                   uint32_t from, uint32_t from_length) {
+  uint32_t total = 0;
+  for (auto [ptr, len] : buffers) {
+    if (len > 16 * 1024 * 1024 - total || (len && !At(ptr, len))) throw InvalidMemory();
+    total += len;
+  }
+  std::vector<uint8_t> tmp(total);
+  const int n = s.type == 2 ? ReceiveDatagram(s, tmp.data(), total, from, from_length)
+                            : int(recv(s.fd, reinterpret_cast<char*>(tmp.data()), int(total), 0));
+  if (n < 0) {
+    if (s.type != 2) t_last_error = NativeError();
+    if (s.type != 2 || t_last_error != kWsaEMsgSize) return -1;
+  }
+  const uint32_t copied = n < 0 ? total : uint32_t(n);
+  uint32_t at = 0;
+  for (auto [ptr, len] : buffers) {
+    const uint32_t count = std::min(len, copied - at);
+    if (count) rexglue_guide::guest::Copy(At(ptr, count), tmp.data() + at, count);
+    at += count;
+  }
+  return n;
+}
+
+// ---------------------------------------------------------- overlapped --
 
 // Winsock uses WSAOVERLAPPED: status, bytes, two offsets, then event at +0x10.
 // Completes overlapped requests: InternalLow (status),
@@ -885,22 +1041,11 @@ bool PumpOverlapped(Sock& s) {
       o.bytes = uint32_t(n);
     }
   } else {
-    uint32_t total = 0;
-    for (auto& b : o.buffers) { if (b.second > 16 * 1024 * 1024 - total) throw InvalidMemory(); At(b.first, b.second); total += b.second; }
-    std::vector<uint8_t> tmp(total);
-    const int n = s.type == 2 ? ReceiveDatagram(s, tmp.data(), total, o.from, o.from_length)
-                            : int(recv(s.fd, reinterpret_cast<char*>(tmp.data()), int(total), 0));
+    const int n = ReceiveBuffers(s, o.buffers, o.from, o.from_length);
     if (n < 0) {
-      const uint32_t e = s.type == 2 ? t_last_error : NativeError();
-      if (e == kWsaEWouldBlock) return false;
-      o.error = e;
+      if (t_last_error == kWsaEWouldBlock) return false;
+      o.error = t_last_error;
     } else {
-      uint32_t at = 0;
-      for (auto& b : o.buffers) {
-        const uint32_t c = std::min(b.second, uint32_t(n) - at);
-        if (c) rexglue_guide::guest::Copy(At(b.first), tmp.data() + at, c);
-        at += c;
-      }
       o.bytes = uint32_t(n);
     }
   }
@@ -1008,39 +1153,52 @@ uint16_t PortOffset() {
   std::lock_guard lock(g_offset_mutex);
   if (g_offset_resolved) return g_offset;
   g_offset_resolved = true;
+  if (const char* override_base = std::getenv("BLOODSHOT_GAME_BASE")) {
+    const int base = std::atoi(override_base);
+    if (base >= 1000 && base <= 32000 && base % 10 == 0) {
+      EnsureWinsock();
+      g_offset = uint16_t(base - 1000);
+      for (uint16_t p : kTitlePorts) {
+        const auto port = uint16_t(p + g_offset);
+        const auto fd = ReservePort(port);
+        if (fd != kBadNative) g_reservations.emplace(port, fd);
+      }
+      return g_offset;
+    }
+  }
   EnsureWinsock();
   for (uint16_t slot = 0; slot < kSlotCount; ++slot) {
     const uint16_t offset = uint16_t(slot * kSlotStride);
-    const native_t a = ReservePort(uint16_t(kBasePort - 1 + offset));
-    const native_t b = a == kBadNative ? kBadNative : ReservePort(uint16_t(kBasePort + offset));
-    if (a != kBadNative && b != kBadNative) {
-      g_reservations[uint16_t(kBasePort - 1 + offset)] = a;
-      g_reservations[uint16_t(kBasePort + offset)] = b;
+    for (uint16_t title_port : kTitlePorts) {
+      const uint16_t port = uint16_t(title_port + offset);
+      const native_t fd = ReservePort(port);
+      if (fd == kBadNative) break;
+      g_reservations.emplace(port, fd);
+    }
+    if (g_reservations.size() == kTitlePorts.size()) {
       g_offset = offset;
       RG_INFO("Rexglue Guide: System Link port offset {} (slot {})", offset, slot);
       return g_offset;
     }
-    if (a != kBadNative) CloseNative(a);
+    for (const auto& [port, fd] : g_reservations) CloseNative(fd);
+    g_reservations.clear();
   }
   RG_WARN("Rexglue Guide: every System Link port slot is taken; using offset 0");
   return g_offset;
 }
 
 XnAddr LocalXnAddr() {
-  XnAddr a;
+  XnAddr a = MachineAddress();
   const uint32_t lan = LanAddress();
   a.ina = lan ? lan : htonl(INADDR_LOOPBACK);
-  const auto live = live::Snapshot();
+  const auto live = live::NetworkIdentity();
   if (!live.public_ip.empty()) inet_pton(AF_INET, live.public_ip.c_str(), &a.ina_online);
-  a.port_online = uint16_t(kBasePort + PortOffset());
-  // Locally administered MAC, unique per machine and port slot.
-  const uint64_t mac = MachineHash() ^ (uint64_t(PortOffset()) * 0xD1B54A32D192ED03ULL);
-  for (int i = 0; i < 6; ++i) a.enet[i] = uint8_t(mac >> (i * 8));
-  a.enet[0] = uint8_t((a.enet[0] & 0xFC) | 0x02);
+  if (lan_mode::Picker() && a.ina_online) a.ina = a.ina_online;
+  if (lan_mode::Hub() && !lan_mode::Allowed(ntohl(a.ina_online), true)) a.ina = a.ina_online = 0;
   // The RexLiveless account, so peers can tell who an address belongs to.
-  if (live.signed_in) {
+  if (live.xuid) {
     rexglue_guide::guest::Copy(a.online, "RXLV", 4);
-    for (int i = 0; i < 8; ++i) a.online[4 + i] = uint8_t(live.me.xuid >> (56 - 8 * i));
+    PutXuid(a.online + 4, live.xuid);
   }
   return a;
 }
@@ -1243,6 +1401,10 @@ extern "C" REX_FUNC(__imp__NetDll_connect) {
     s->to_title_server = true;
     return Return(ctx, ConnectTitleServer(*s, to) ? 0 : kSocketError);
   }
+  if (rexglue_guide::lan_mode::Hub() && !rexglue_guide::lan_mode::Allowed(name.addr, true)) {
+    t_last_error = 10051;
+    return Return(ctx, kSocketError);
+  }
   if (connect(s->fd, reinterpret_cast<const sockaddr*>(&to), sizeof(to)) != 0) {
     t_last_error = NativeError();
     // In progress, nonblocking: Linux says EINPROGRESS where Winsock, and so
@@ -1364,21 +1526,8 @@ extern "C" REX_FUNC(__imp__NetDll_WSARecv) {
   if (uint8_t* flags = At(Arg(ctx, 5))) Store32(flags, 0);
   if (!o->guest) {
     // Blocking or nonblocking without overlapped: read now.
-    uint32_t total = 0;
-    for (auto& b : o->buffers) { if (b.second > 16 * 1024 * 1024 - total) throw InvalidMemory(); At(b.first, b.second); total += b.second; }
-    std::vector<uint8_t> tmp(total);
-    const int n = s->type == 2 ? ReceiveDatagram(*s, tmp.data(), total, 0, 0)
-                              : int(recv(s->fd, reinterpret_cast<char*>(tmp.data()), int(total), 0));
-    if (n < 0) {
-      t_last_error = NativeError();
-      return Return(ctx, kSocketError);
-    }
-    uint32_t at = 0;
-    for (auto& b : o->buffers) {
-      const uint32_t c = std::min(b.second, uint32_t(n) - at);
-      if (c) rexglue_guide::guest::Copy(At(b.first), tmp.data() + at, c);
-      at += c;
-    }
+    const int n = ReceiveBuffers(*s, o->buffers, 0, 0);
+    if (n < 0) return Return(ctx, kSocketError);
     if (uint8_t* got = At(Arg(ctx, 4))) Store32(got, uint32_t(n));
     return Return(ctx, 0);
   }
@@ -1479,23 +1628,8 @@ extern "C" REX_FUNC(__imp__NetDll_WSARecvFrom) {
     EnsureOverlappedThread(); t_last_error = kWsaIoPending;
     return Return(ctx, kSocketError);
   }
-  std::vector<uint8_t> tmp(total);
-  int n;
-  if (s->type == 1) {
-    n = int(recv(s->fd, reinterpret_cast<char*>(tmp.data()), int(total), 0));
-    if (n < 0) t_last_error = NativeError();
-  } else {
-    n = ReceiveDatagram(*s, tmp.data(), total, Arg(ctx, 6), Arg(ctx, 7));
-  }
-  if (n < 0) {
-    return Return(ctx, kSocketError);
-  }
-  uint32_t at = 0;
-  for (auto& b : buffers) {
-    const uint32_t c = std::min(b.second, uint32_t(n) - at);
-    if (c) rexglue_guide::guest::Copy(At(b.first), tmp.data() + at, c);
-    at += c;
-  }
+  const int n = ReceiveBuffers(*s, buffers, Arg(ctx, 6), Arg(ctx, 7));
+  if (n < 0) return Return(ctx, kSocketError);
   if (uint8_t* got = At(Arg(ctx, 4))) Store32(got, uint32_t(n));
   if (uint8_t* flags = At(Arg(ctx, 5))) Store32(flags, 0);
   Return(ctx, 0);
@@ -1691,10 +1825,14 @@ bool UsesReplacement(std::string_view name, PPCContext& ctx) {
   bool use = false;
   if (name == "__imp__NetDll_WSAGetLastError") return last_was_live;
   if (name == "__imp__NetDll_WSASetLastError") return last_was_live;
-  if (name == "__imp__NetDll_socket") use = live::Snapshot().signed_in;
+  if (name == "__imp__NetDll_socket") {
+    const auto s = live::Snapshot();
+    use = s.signed_in && !s.local_only;
+  }
   else if (name.find("__imp__NetDll_XNet") == 0) {
+    const auto s = live::Snapshot();
     std::lock_guard lock(g_socks_mutex);
-    use = live::Snapshot().signed_in || !g_socks.empty();
+    use = (s.signed_in && !s.local_only) || !g_socks.empty();
   } else if (name == "__imp__NetDll_select") {
     for (int arg = 2; arg <= 4; ++arg) {
       FdSet set; set.Load(Arg(ctx, arg));

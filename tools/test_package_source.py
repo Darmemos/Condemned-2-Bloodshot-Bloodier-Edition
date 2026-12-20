@@ -59,13 +59,16 @@ class SourceExportTests(unittest.TestCase):
 
     def test_excluded_data_and_unused_art_never_enter_archive(self):
         for name in ("assets/default.xex", "generated/game/part0.cpp", ".git/config", "tools/cache/secret.py",
+                     "multiplayer/Multiplayer/Data/cache/user.py", "multiplayer/Multiplayer/Data/account.json",
                      "src/cache/test.cpp", "src/game/game.dll", "src/game/.env", "src/game/retail.vid",
                      "launcher/assets/cover-bloodshot.jpg", "launcher/assets/native-menu/test.png",
                      "evidence/trace.cpp", "hdd/profile.txt", "CONTINUATION.md", "settings.toml"):
             self.put(name, b"excluded")
         names = {entry["path"] for entry in self.collect()["files"]}
         self.assertNotIn("generated/game/part0.cpp", names)
-        self.assertFalse(any("cache" in name or name.endswith((".dll", ".vid", ".jpg")) for name in names))
+        self.assertIn("multiplayer/Multiplayer/Data/legacy_cache.py", names)
+        self.assertNotIn("multiplayer/Multiplayer/Data/account.json", names)
+        self.assertFalse(any("cache" in Path(name).parts or name.endswith((".dll", ".vid", ".jpg")) for name in names))
         self.assertNotIn("CONTINUATION.md", names)
 
     def test_missing_required_art_or_license_fails_closed(self):

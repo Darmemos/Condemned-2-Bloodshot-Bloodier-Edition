@@ -15,13 +15,16 @@ bool ShouldPause(){
     const bool focused=FocusedWindow()==w&&!Minimized(w);
     if(focused)focus_seen.store(true,std::memory_order_relaxed);
     // Wayland cannot focus an unmapped window: let the first buffers present.
-    return focus_seen.load(std::memory_order_relaxed)&&Get().pause_on_focus_loss&&!xam::InNetSession()&&!focused;
+    return focus_seen.load(std::memory_order_relaxed)&&PauseOnFocusLoss()&&!xam::InNetSession()&&!focused;
 }
 }
 void WaitWhileUnfocused(){
     if(!ShouldPause())return;
     audio::SetPaused(true);kernel::HoldGuestTime(true);
-    while(ShouldPause())std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    while(ShouldPause()){
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        if(kGame.paused_service_tick)kGame.paused_service_tick();
+    }
     kernel::HoldGuestTime(false);audio::SetPaused(false);
 }
 }

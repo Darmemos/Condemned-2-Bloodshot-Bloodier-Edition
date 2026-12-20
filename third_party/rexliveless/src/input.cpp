@@ -34,6 +34,9 @@ struct GameRead {
 };
 std::mutex g_game_pads_mutex;
 GameRead g_game_pads[4];
+// The merged Guide has no controller index. Keep the last active style
+// through releases, empty ports and idle frames under g_game_pads_mutex.
+PadStyle g_last_active_style;
 
 // The app's keyboard pad (SetKeyboardPad), under g_game_pads_mutex.
 struct KeyboardRead {
@@ -71,6 +74,7 @@ Input::Pad Input::GamePad(int controller, bool* fresh) {
   if (fresh) *fresh = false;
   const auto now = std::chrono::steady_clock::now();
   std::lock_guard lock(g_game_pads_mutex);
+  if (controller < 0) p.style = g_last_active_style;
   for (int c = 0; c < 4; ++c) {
     const GameRead& g = g_game_pads[c];
     if ((controller >= 0 && c != controller) || now - g.read_at > kFresh) continue;
@@ -82,7 +86,7 @@ Input::Pad Input::GamePad(int controller, bool* fresh) {
     if (std::abs(ly) > std::abs(p.ly)) p.ly = ly;
     p.lt = std::max(p.lt, g.lt / 255.0f);
     p.rt = std::max(p.rt, g.rt / 255.0f);
-    if (g.buttons || controller == c) p.style = g.style;
+    if (controller == c) p.style = g.style;
   }
   return p;
 }
@@ -167,7 +171,7 @@ NavInput Input::Poll(float dt, bool text_entry, int controller) {
   // every pad.
   bool fresh = false;
   const Pad own = controller >= 0 && controller < 4 ? GamePad(controller, &fresh) : Pad{};
-  const Pad pads = fresh ? own : Merge(sdl, GamePad(-1));
+  const Pad pads = fresh ? own : sdl;
   // The app's keyboard pad joins in unless another controller drives the
   // Guide, and never while typing (its keys are letters then). It counts as
   // the keyboard, not a pad, for the hints shown.
@@ -222,8 +226,9 @@ NavInput Input::Poll(float dt, bool text_entry, int controller) {
   }
   const bool kb_any = std::any_of(std::begin(kb_dir), std::end(kb_dir), [](bool b) { return b; }) ||
                       keys_any || in.accept || in.back || ImGui::GetIO().InputQueueCharacters.Size > 0;
-  if (pad_any) pad_used_ = true;
-  if (kb_any && !pad_any) pad_used_ = false;
+  const bool trigger = pads.lt > kStick || pads.rt > kStick;
+  if (pad_any || trigger) pad_used_ = true;
+  if (kb_any && ((!pad_any && !trigger) || text_entry)) pad_used_ = false;
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) pad_used_ = false;
 
   in.up = up_.Tick(pad_dir[0] || kb_dir[0], dt);
@@ -262,6 +267,10 @@ void ObservePad(int player, uint16_t buttons, uint8_t lt, uint8_t rt, int16_t lx
   if (player < 0 || player >= 4) return;
   std::lock_guard lock(g_game_pads_mutex);
   auto& pad = g_game_pads[player];
+  const bool new_activity = (buttons & ~pad.buttons) ||
+      (lt >= 128 && pad.lt < 128) || (rt >= 128 && pad.rt < 128) ||
+      (std::abs(int(lx)) >= 16384 && std::abs(int(pad.lx)) < 16384) ||
+      (std::abs(int(ly)) >= 16384 && std::abs(int(pad.ly)) < 16384);
   pad.buttons = buttons; pad.lt = lt; pad.rt = rt; pad.lx = lx; pad.ly = ly;
   pad.style.family = family == 1 ? PadFamily::kPlayStation : family == 2 ? PadFamily::kSwitch : PadFamily::kXbox;
   if (family == 2) {
@@ -272,6 +281,7 @@ void ObservePad(int player, uint16_t buttons, uint8_t lt, uint8_t rt, int16_t lx
   } else {
     std::fill(std::begin(pad.style.face_labels), std::end(pad.style.face_labels), SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN);
   }
+  if (new_activity) g_last_active_style = pad.style;
   pad.read_at = std::chrono::steady_clock::now();
 }
 

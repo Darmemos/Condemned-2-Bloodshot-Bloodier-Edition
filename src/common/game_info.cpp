@@ -2,12 +2,15 @@
 #include "input.h"
 #include "settings_menu.h"
 #include "rexliveless.h"
+#include "../../third_party/rexliveless/src/live_sessions.h"
+#include "../../third_party/rexliveless/src/live.h"
 #include "graphics_settings.h"
 #include "afterimage_shader.h"
 #include "pc_save.h"
 #include "view_settings.h"
 #include "save_history.h"
 #include "../game/save_storage.h"
+#include "../game/menu_mouse_hooks.h"
 
 // what the runtime asks of the game; strings must be set, hooks may stay null
 const app::GameInfo app::kGame = {
@@ -47,4 +50,7 @@ const app::GameInfo app::kGame = {
     .capture_ui_frame = condemned2::CaptureNativePromptFrame,
     .begin_ui_frame = condemned2::BeginNativePromptFrame,
     .shutdown = condemned2::ShutdownRexLiveless,
+    .network_session_active = rexglue_guide::sessions::HasActiveSession,
+    .paused_service_tick = rexglue_guide::live::CheckPausedIdle,
+    .before_focus_pause = condemned2::PublishNetworkMenu,
 };

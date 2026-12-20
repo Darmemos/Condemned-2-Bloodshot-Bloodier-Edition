@@ -1,0 +1,4 @@
+@@ 91120 1
+	// Accept a slightly early frame only for the normal 30 Hz target.
+    if(f28 >= 0.032 && f29 > .03332 && f29 < .03334){ goto loc_8230EE98; }
+    // 8230EE90 fcmpu f24, f28, f29, f0

@@ -1,6 +1,7 @@
 #include "save_notice.h"
 #include "text_language.h"
 #include "common/ui_text.h"
+#include "../../third_party/rexliveless/src/live.h"
 
 namespace condemned2 {
 bool SaveNoticeDraw::Object(const std::string& path) {
@@ -14,6 +15,15 @@ void SaveNoticeDraw::Rewrite(const std::string& field) {
     if(!Object(field))return;
     std::string text;
     if(!movie.Text(field+".text",text))return;
+    // Only replace the native sign-in modal for a known idle transition.
+    // The native dialog owns input, dismissal and the return to the title.
+    if (const char* idle = rexglue_guide::live::IdleDialogText();
+        idle && text == "Your sign-in status has changed. Returning to the Title Screen.") {
+        const std::string property=field+".text";
+        if(movie.Set(property,gfx::Value::String(idle)))
+            restore.emplace_back(property,gfx::Value::String(text));
+        return;
+    }
     constexpr const char* original="Saving content. Please don't turn off your console.";
     // Match only the checkpoint notice; preserve unrelated dialogs verbatim.
     if(text!=original&&text!="#IDS_CHECKPOINT_SAVE"&&text!=movie.Localize("#IDS_CHECKPOINT_SAVE"))return;

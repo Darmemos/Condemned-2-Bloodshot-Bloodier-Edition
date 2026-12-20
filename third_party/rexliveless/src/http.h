@@ -42,6 +42,18 @@ class Worker {
   void Post(Endpoint endpoint, std::string method, std::string path, std::string body,
             std::string token, Done done, std::string content_type = "application/json");
   void Pump();
+  // Dropping a menu cancels queued work. A request already on the wire can
+  // finish, but it cannot publish a result into a later multiplayer visit.
+  void SetEnabled(bool enabled) {
+    std::lock_guard lock(mutex_);
+    enabled_ = enabled;
+    if (!enabled) {
+      ++epoch_;
+      in_flight_ -= jobs_.size();
+      jobs_.clear();
+      done_.clear();
+    }
+  }
   size_t pending() const;
 
  private:
@@ -56,6 +68,8 @@ class Worker {
   std::deque<Job> jobs_;
   std::deque<std::pair<Done, Response>> done_;
   size_t in_flight_ = 0;
+  bool enabled_ = true;
+  uint64_t epoch_ = 0;
   bool stop_ = false;
   std::thread thread_;
 };

@@ -12,5 +12,6 @@ public:
     MainMenuAvailabilityDraw& operator=(const MainMenuAvailabilityDraw&) = delete;
 };
 void UpdateMainMenuAvailability(gfx::Movie& movie);
+bool InstantActionPending();
 bool HandleUnavailableMainMenuKey(gfx::Movie& movie, uint32_t key);
 }

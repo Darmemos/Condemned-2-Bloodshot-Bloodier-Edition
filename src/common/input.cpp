@@ -1216,6 +1216,11 @@ bool KeyboardMessage(void*, uint32_t message, uintptr_t key, intptr_t flags, int
         }
         return false;
     }
+#ifdef _WIN32
+    // Let Windows open the system menu without also mapping Alt+Space
+    // to Select on the lobby's Launch row. Still process key releases.
+    if (message == WM_SYSKEYDOWN && key == VK_SPACE) return false;
+#endif
     bool down = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
     bool up = message == WM_KEYUP || message == WM_SYSKEYUP;
     bool repeat = (uintptr_t(flags) & (1ull << 30)) != 0;

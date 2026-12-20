@@ -1,5 +1,8 @@
 #include "view_hud_hooks.h"
+#include "../../third_party/rexliveless/src/lan_clock.h"
+#include <cstdio>
 #include "common/view_settings.h"
+#include "app/app.h"
 #include <algorithm>
 
 namespace condemned2 {
@@ -61,6 +64,38 @@ void RepairEmptyFirearmHud(Movie& movie) {
 bool Readable(uint32_t address, uint32_t bytes) {
     return address && bytes && address <= UINT32_MAX-bytes &&
         mem::IsCommitted(address) && mem::IsCommitted(address+bytes-1);
+}
+
+// TU 0x201. Observe the clocks used by the game without changing the timer,
+// the simulation, or the HUD. Only enable in a diagnostic multiplayer run.
+int64_t ClockMilliseconds(uint32_t manager_slot, uint32_t timer_offset) {
+    if (!Readable(manager_slot,4)) return -1;
+    const auto manager = kernel::R32(manager_slot);
+    if (!Readable(manager,timer_offset+4)) return -1;
+    const auto timer = kernel::R32(manager+timer_offset);
+    return Readable(timer,52) ? int64_t(kernel::R32(timer+48)) : -1;
+}
+
+void TraceMatchClock(Movie& movie) {
+    static const bool enabled = diag::Requested("C2_MATCH_CLOCK");
+    if (!enabled || !app::kGame.network_session_active || !app::kGame.network_session_active()) return;
+    static thread_local int64_t next_ms = 0;
+    const int64_t now = kernel::GuestNs() / 1000000;
+    if (now < next_ms) return;
+    next_ms = now + 500;
+    // sub_82183A98 (client), sub_821C5708 (host), sub_8240EE30 (HUD).
+    const auto client = ClockMilliseconds(0x829277B0,2420);
+    const auto server = ClockMilliseconds(0x8292BB70,1044);
+    double end = 0;
+    const bool has_end = movie.Number("_global.g_nMonolithPlayerGameTimer",end);
+    Value display;
+    const std::string path = std::string(hud)+".game_time_txt";
+    const bool has_text = ObjectExists(movie,path) && movie.Get(path+".text",display) &&
+        display.type == 4 && !display.text.empty() && display.text.size() <= 10 &&
+        display.text.find_first_not_of("0123456789:") == std::string::npos;
+    LOGR("match-clock guest_ms=%lld client_ms=%lld server_ms=%lld end_s=%.3f hud=%s",
+         (long long)now,(long long)client,(long long)server,has_end ? end : -1.0,
+         has_text ? display.text.c_str() : "-");
 }
 uint32_t Method(uint32_t object, uint32_t table_offset, uint32_t slot) {
     if (!Readable(object,table_offset+4)) return 0;
@@ -129,6 +164,40 @@ bool ViewHudDraw::Tint(const PPCContext& context, uint32_t rgb) {
     return true;
 }
 
+void ViewHudDraw::SyncMatchDisplay() {
+    namespace clock = rexglue_guide::lan_clock;
+    if (!clock::Enabled() || !app::kGame.network_session_active || !app::kGame.network_session_active()) return;
+    static const std::string path = std::string(hud) + ".game_time_txt";
+    static const std::string text = path + ".text";
+    Value field;
+    double end = 0;
+    if (!ObjectExists(movie,path) || !movie.Get(text,field) || field.type != 4 ||
+        !movie.Number("_global.g_nMonolithPlayerGameTimer",end) || !(end > 0 && end < clock::None)) return;
+    const auto raw = clock::Parse(field.text);
+    if (raw == clock::None) return;
+    const auto now = std::chrono::steady_clock::now();
+    const auto sample = clock::display.Observe(raw, uint16_t(end), now);
+    uint16_t shown = raw;
+    if (sample.target != raw) {
+        char value[12];
+        std::snprintf(value,sizeof(value),"%u:%02u",unsigned(sample.target/60),unsigned(sample.target%60));
+        // The draw guard restores the original field immediately after rendering.
+        if (Set(text,Value::String(value))) {
+            shown = sample.target;
+            clock::display.Painted(raw, shown, now);
+        }
+    }
+    static const bool trace = diag::Requested("C2_MATCH_CLOCK");
+    static thread_local clock::Stamp next{};
+    if (trace && now >= next) {
+        next = now + std::chrono::milliseconds(500);
+        const auto seconds = [](uint16_t s) { return s == clock::None ? -1 : int(s); };
+        LOGR("match-display host=%d phase=%d raw=%d shown=%d remote=%d remote_shown=%d peers=%u age_ms=%d",
+             int(sample.host),int(end),int(raw),int(shown),seconds(sample.remote),
+             sample.host ? seconds(sample.reported) : -1,sample.peers,sample.age_ms);
+    }
+}
+
 ViewHudDraw::ViewHudDraw(const PPCContext& context, gfx::Movie& target) : movie(target) {
     const auto preferences = GetViewPreferences();
     if (!movie) return;
@@ -137,6 +206,8 @@ ViewHudDraw::ViewHudDraw(const PPCContext& context, gfx::Movie& target) : movie(
         // Root AS0x7C1 creates player_all with NewObject; only its attached HUD
         // is a MovieClip. The plain player owner has no _visible property.
         !ObjectExists(movie,"_root.player") || !VisibleClip(movie,hud)) return;
+    TraceMatchClock(movie);
+    SyncMatchDisplay();
     RepairEmptyFirearmHud(movie);
     if (preferences.show_hud && preferences.reticle_percent == 100 &&
         preferences.reticle_color == kOriginalReticleColor) return;

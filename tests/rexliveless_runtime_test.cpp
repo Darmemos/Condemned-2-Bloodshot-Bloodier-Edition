@@ -1,4 +1,5 @@
 #include "rexliveless_guest_fixture.h"
+#include "live_sessions.h"
 
 int main() {
   image.title_id = 0x534507D3;
@@ -22,6 +23,31 @@ int main() {
   bool signed_in = false;
   backend->SignIn("Fixture", "fixture", [&](const Result& r) { signed_in = r.ok; }); backend->Update(2.0);
   assert(signed_in); live::Attach(0, backend.get());
+  {
+    // Capture broadcasts at the boundary the title sees. Keep normal account
+    // changes, including explicit sign-out, independent of the timeout path.
+    static std::vector<std::pair<uint32_t, uint32_t>> messages;
+    xam::observe_notify = [](uint32_t id, uint32_t data) { messages.emplace_back(id, data); };
+    auto expire = [&](live::SigninChange reason) {
+      messages.clear();
+      live::NotifySigninChanged(reason);
+      assert(messages.size() == 1 && messages.front() == std::make_pair(0xAu, 1u));
+      messages.clear();
+    };
+    expire(live::SigninChange::IdleMenu);
+    assert(live::IdleDialogText() && std::string(live::IdleDialogText()).find("inactivity") != std::string::npos);
+    expire(live::SigninChange::IdleLobby);
+    assert(live::IdleDialogText() && std::string(live::IdleDialogText()).find("Lobby") != std::string::npos);
+    live::NotifySigninChanged();
+    assert(!live::IdleDialogText());
+    assert(messages.size() == 2 && messages.front().first == 0xAu);
+    messages.clear();
+    live::Attach(0, nullptr);
+    live::NotifySigninChanged();
+    assert(messages.size() == 2 && messages.back() == std::make_pair(0x02000001u, 0x001510F1u));
+    live::Attach(0, backend.get());
+    xam::observe_notify = nullptr;
+  }
   // Online interception must still forward achievement writes to the SDK store.
   assert(Invoke(0x1F7, {0xFB, 0xB0008, 0, 0x2000, 8}) == 0xBEEF);
   assert(Invoke(0x20A, {0, 1, 0x2000}) == 0 && kernel::R64(0x2000) == xam::kOfflineXuid);
@@ -62,6 +88,18 @@ int main() {
   uint32_t got = 0xFFFFFFFF;
   for (int i = 0; i < 50 && got == 0xFFFFFFFF; ++i) { got = Invoke(0x14, {0, receiver, 0x2900, 32, 0, 0, 0}); if (got == 0xFFFFFFFF) std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
   assert(got == 7 && std::memcmp(At(0x2900), "fixture", 7) == 0);
+  // A short UDP buffer must not turn a longer packet into a valid fixed-size message.
+  Store32(At(0x2A00), 4); Store32(At(0x2A04), 0x2900);
+  for (uint32_t ordinal : {0x14u, 0x13u, 0x15u}) {
+    Fill(At(0x2900), 0xCD, 8);
+    assert(Invoke(0x18, {0, sender, 0x2800, 7, 0, 0x2500, 16}) == 7);
+    const auto result = ordinal == 0x14 ? Invoke(ordinal, {0, receiver, 0x2900, 4, 0, 0, 0})
+                                      : Invoke(ordinal, {0, receiver, 0x2A00, 1, 0x2604, 0x2704, 0, 0, 0, 0});
+    assert(result == 0xFFFFFFFF && Invoke(0x1B, {}) == 10040);
+    assert(std::memcmp(At(0x2900), "fixt", 4) == 0 && At(0x2900)[4] == 0xCD);
+    assert(Invoke(0x18, {0, sender, 0x2800, 4, 0, 0x2500, 16}) == 4);
+    assert(Invoke(0x14, {0, receiver, 0x2900, 4, 0, 0, 0}) == 4);
+  }
   assert(Invoke(0x16, {0, sender, 0xEFFC, 16, 0}) == 0xFFFFFFFF && Invoke(0x1B, {}) == 10014);
   Store32(At(0x2700), 0); assert(Invoke(6, {0, receiver, 0x8004667E, 0x2700}) == 0); // restore default blocking mode
   Store32(At(0x2A00), 32); Store32(At(0x2A04), 0x2900); Fill(At(0x2B00), 0, 20); Store32(At(0x2B10), event_handle);
@@ -86,6 +124,7 @@ int main() {
   assert(kernel::R32(0x4160) == 0);
   assert(Invoke(0x1F7, {0xFB, 0xB0010, 0, 0xEFFC, 32}) == 0x80070057);
   assert(Invoke(0x1F7, {0xFB, 0xB0010, 0xEFFC, 0x3000, 32}) == 0x80070057);
+  assert(!sessions::HasActiveSession());
   // Joiner membership is local until the host publishes it; exercise slot accounting without a server.
   Fill(At(0x3000), 0, 32); Store32(At(0x3000), 124); Store32(At(0x3008), 1); Store32(At(0x300C), 1);
   assert(Invoke(0x1F7, {0xFB, 0xB0010, 0, 0x3000, 28}) == 0);
@@ -129,7 +168,22 @@ int main() {
   assert(Invoke(0x15, {0, pending_socket, 0x2A00, 1, 0x2604, 0x2704, 0, 0, 0x2B00, 0}) == 0xFFFFFFFF);
   assert(kernel::R32(0x2B00) == 997 && !event_state);
   std::atomic<bool> stopped{false}; assert(RunAsync([&] { WaitForStop(std::chrono::seconds(20)); stopped = true; }));
-  Shutdown(); Shutdown(); assert(stopped && !RunAsync([] {}));
+  Fill(At(0x3000), 0, 32);
+  Store32(At(0x3000), 127);
+  assert(Invoke(0x1F7, {0xFB, 0xB0010, 0, 0x3000, 28}) == 0);
+  live::Attach(0, nullptr);
+  live::NotifySigninChanged();
+  assert(!sessions::HasActiveSession());
+  live::Attach(0, backend.get());
+  // Leaving one of two sessions must not pause the other. Shutdown clears the last.
+  Fill(At(0x3000), 0, 32);
+  for (uint32_t handle : {125u, 126u}) {
+    Store32(At(0x3000), handle);
+    assert(Invoke(0x1F7, {0xFB, 0xB0010, 0, 0x3000, 28}) == 0);
+  }
+  assert(Invoke(0x1F7, {0xFB, 0xB0011, 0, 0x3000, 4}) == 0);
+  assert(sessions::HasActiveSession());
+  Shutdown(); assert(!sessions::HasActiveSession()); Shutdown(); assert(stopped && !RunAsync([] {}));
   assert(kernel::R32(0x2B00) == 995 && event_state);
   live::Attach(0, nullptr);
   assert(Invoke(3, {0, 2, 2, 17}) == 0xBEEF);

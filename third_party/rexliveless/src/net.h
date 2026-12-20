@@ -26,6 +26,19 @@ struct XnAddr {
 
 XnAddr LocalXnAddr();
 
+// Optional aggregate counters only. No packet contents or peer identifiers.
+struct TrafficSample {
+  uint64_t tx = 0, rx = 0, tx_bytes = 0, rx_bytes = 0;
+  uint64_t compact_tx = 0, compact_rx = 0, saved_tx_bytes = 0, saved_rx_bytes = 0;
+  uint64_t relay_tx = 0, relay_rx = 0, duplicates = 0, truncated = 0;
+  uint64_t tx_fail = 0, rx_fail = 0, resets = 0;
+  uint64_t joins = 0, join_fail = 0, leaves = 0, leave_fail = 0;
+  int64_t max_rx_gap_ms = 0, since_rx_ms = -1;
+};
+void SetTrafficTracing(bool enabled);
+TrafficSample TakeTrafficSample(bool reset_gap = false);
+uint32_t RecordMembership(bool join, uint32_t result);
+
 // Port offset of this instance (System Link ports + offset). Automatic slot
 // 0, 10, ... 70 so copies on one PC don't collide.
 uint16_t PortOffset();

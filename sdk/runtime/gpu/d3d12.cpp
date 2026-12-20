@@ -1,3 +1,4 @@
+#include <fstream>
 #include "gpu/backend.h"
 #include "gpu/ui_textures.h"
 #include "gpu/capture_mesh.h"
@@ -1011,23 +1012,31 @@ bool D3D12Backend::CreateDevice() {
         if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&dbg)))) dbg->EnableDebugLayer();
     }
     if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory_)))) return false;
-    // the dedicated GPU first on hybrid laptops
     ComPtr<IDXGIFactory6> f6;
-    ComPtr<IDXGIAdapter1> adapter;
-    if (SUCCEEDED(factory_.As(&f6))) {
-        f6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter));
-    }
-    if (FAILED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&dev_))) &&
-        FAILED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&dev_)))) {
-        LOGE("D3D12: no device");
-        return false;
-    }
-    DXGI_ADAPTER_DESC1 ad{};
-    if (adapter) adapter->GetDesc1(&ad);
-    LOGR("D3D12 adapter: %ls", adapter ? ad.Description : L"default");
+    factory_.As(&f6);
     D3D12_COMMAND_QUEUE_DESC qd{};
     qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
-    dev_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_));
+    // Try every hardware adapter, preferring high performance when DXGI supports it.
+    for (UINT i = 0; i < 64; ++i) {
+        ComPtr<IDXGIAdapter1> adapter;
+        HRESULT hr = f6 ? f6->EnumAdapterByGpuPreference(i, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter))
+                        : factory_->EnumAdapters1(i, &adapter);
+        if (FAILED(hr)) break;
+        DXGI_ADAPTER_DESC1 ad{};
+        if (FAILED(adapter->GetDesc1(&ad)) || (ad.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) continue;
+        if (FAILED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&dev_)))) continue;
+        if (SUCCEEDED(dev_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_)))) {
+            LOGR("D3D12 adapter: %ls", ad.Description);
+            break;
+        }
+        dev_.Reset();
+    }
+    if (!queue_ && (FAILED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&dev_))) ||
+                   FAILED(dev_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_))))) {
+        LOGE("D3D12: no device or command queue");
+        std::ofstream(app::ExeDir() / "graphics-failure.txt") << "device";
+        return false;
+    }
     ComPtr<IDXGIFactory5> f5;
     BOOL tear = FALSE;
     if (SUCCEEDED(factory_.As(&f5))) f5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tear, sizeof(tear));
@@ -1767,7 +1776,7 @@ ID3D12PipelineState* D3D12Backend::FindPipeline(const PipelineKey& k, const Vari
     }
     g_perf.pipelines++;
     b.pso = MakePipeline(b);
-    if (b.pso) StorePipeline(b.key, b.vs, b.ps, b.pso.Get());
+    if (b.pso && b.key.unused!=124) StorePipeline(b.key, b.vs, b.ps, b.pso.Get());
     pipelines_[key] = b.pso;
     return b.pso.Get();
 }
@@ -1779,6 +1788,43 @@ ComPtr<ID3D12PipelineState> D3D12Backend::MakePipeline(const BuiltPipeline& b) c
     d.VS = b.vs;
     d.PS = b.ps;
     ComPtr<ID3D12PipelineState> pso;
+
+    if (b.key.unused==124) {
+        ComPtr<ID3D12Device2> dx;
+        D3D12_FEATURE_DATA_D3D12_OPTIONS2 options{};
+        if (SUCCEEDED(dev_->QueryInterface(IID_PPV_ARGS(&dx))) && SUCCEEDED(dev_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS2,&options,sizeof(options))) && options.DepthBoundsTestSupported) {
+            struct Stream {
+#define FIELD(id,type,name) struct alignas(void*) { D3D12_PIPELINE_STATE_SUBOBJECT_TYPE tag=D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_##id; type value{}; } name;
+                FIELD(ROOT_SIGNATURE,ID3D12RootSignature*,root)
+                FIELD(VS,D3D12_SHADER_BYTECODE,vs)
+                FIELD(PS,D3D12_SHADER_BYTECODE,ps)
+                FIELD(BLEND,D3D12_BLEND_DESC,blend)
+                FIELD(SAMPLE_MASK,UINT,mask)
+                FIELD(RASTERIZER,D3D12_RASTERIZER_DESC,rs)
+                FIELD(DEPTH_STENCIL1,D3D12_DEPTH_STENCIL_DESC1,ds)
+                FIELD(IB_STRIP_CUT_VALUE,D3D12_INDEX_BUFFER_STRIP_CUT_VALUE,strip)
+                FIELD(PRIMITIVE_TOPOLOGY,D3D12_PRIMITIVE_TOPOLOGY_TYPE,prim)
+                FIELD(RENDER_TARGET_FORMATS,D3D12_RT_FORMAT_ARRAY,rt)
+                FIELD(DEPTH_STENCIL_FORMAT,DXGI_FORMAT,format)
+                FIELD(SAMPLE_DESC,DXGI_SAMPLE_DESC,samples)
+#undef FIELD
+            } t{};
+            t.root.value=d.pRootSignature;t.vs.value=d.VS;t.ps.value=d.PS;
+            t.blend.value=d.BlendState;t.mask.value=d.SampleMask;t.rs.value=d.RasterizerState;
+            std::memcpy(&t.ds.value,&d.DepthStencilState,sizeof(d.DepthStencilState));
+            t.ds.value.DepthBoundsTestEnable=TRUE;
+            t.strip.value=d.IBStripCutValue;t.prim.value=d.PrimitiveTopologyType;
+            t.rt.value.NumRenderTargets=d.NumRenderTargets;
+            std::memcpy(t.rt.value.RTFormats,d.RTVFormats,sizeof(d.RTVFormats));
+            t.format.value=d.DSVFormat;t.samples.value=d.SampleDesc;
+            D3D12_PIPELINE_STATE_STREAM_DESC desc{sizeof(t),&t};
+            if(SUCCEEDED(dx->CreatePipelineState(&desc,IID_PPV_ARGS(&pso)))) {
+                LOGR("MP Goggles shadow depth filter available");
+                return pso;
+            }
+        }
+        LOGR("MP Goggles shadow depth filter unsupported, using normal shadows");
+    }
     if (FAILED(dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso)))) {
         LOGE("D3D12: pipeline %016llx failed", static_cast<unsigned long long>(Hash64(&b.key, sizeof(b.key))));
     }
@@ -1792,7 +1838,7 @@ void D3D12Backend::TakeBuilt() {
     for (BuiltPipeline& b : built_) {
         uint64_t key = Hash64(&b.key, sizeof(b.key));
         building_.erase(key);
-        if (b.pso) StorePipeline(b.key, b.vs, b.ps, b.pso.Get());
+        if (b.pso && b.key.unused!=124) StorePipeline(b.key, b.vs, b.ps, b.pso.Get());
         pipelines_[key] = std::move(b.pso);
     }
     built_.clear();
@@ -2904,6 +2950,19 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
         k.su_mode=0;k.poly_offset[0]=k.poly_offset[1]=0;
     } else if(spot_receive) k.depth_control&=~0x81u;
     if (!k.ds_format) k.depth_control = 0;
+    // Restrict the depth filter to the MP Goggles head volume, never the visible mesh.
+    if (!spot_cast && a.count==2040 && k.depth_control==0xE07C0793 && k.color_mask==0) {
+        constexpr uint8_t signature[]={0xbe,0x01,0xee,0x71,0x42,0x97,0x76,0xd3,0x41,0x2e,0xa6,0xf5,0xbd,0x8a,0x7e,0x0c};
+        for(size_t i=0;i<vs->info.fetches.size();++i) {
+            const StreamFetch& stream=a.streams[i];
+            if(stream.data && stream.fetch.stride==64 && stream.first==0 && stream.size>=32640 &&
+               std::memcmp(stream.data,signature,sizeof(signature))==0) {
+                k.unused=124;
+                break;
+            }
+        }
+    }
+
     D3D12_PRIMITIVE_TOPOLOGY topo;
     uint32_t count = 0;
     uint32_t min = 0;
@@ -2961,7 +3020,18 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
     if (Latch(binds_.stencil_ref, stencil_ref)) cl_->OMSetStencilRef(stencil_ref);
     if (Latch(binds_.pso, pso)) cl_->SetPipelineState(pso);
     if (Latch(binds_.topology, topo)) cl_->IASetPrimitiveTopology(topo);
-    cl_->DrawIndexedInstanced(count, 1, 0, 0, 0);
+
+    if(k.unused==124){
+        ComPtr<ID3D12GraphicsCommandList1> list;
+        if(SUCCEEDED(cl_->QueryInterface(IID_PPV_ARGS(&list)))){
+            // In reversed depth the first-person surfaces are nearer than the projected shadow.
+            constexpr float lim=0.015625f;
+            list->OMSetDepthBounds(0.f,lim);
+            cl_->DrawIndexedInstanced(count, 1, 0, 0, 0);
+            list->OMSetDepthBounds(0.f,1.f);
+        }else cl_->DrawIndexedInstanced(count, 1, 0, 0, 0);
+    }else cl_->DrawIndexedInstanced(count, 1, 0, 0, 0);
+
     binds_.valid = true;
     if(spot_cast){++spot_draws_;spot_result.complete=true;}
     static unsigned spot_reports = 0;
@@ -3139,7 +3209,7 @@ void D3D12Backend::DropSpare(std::unordered_multimap<uint64_t, Resolved>::iterat
 // guest memory at base is read again
 void D3D12Backend::DropResolved(uint32_t base) {
     std::erase_if(resolved_, [&](auto& entry) {
-        Resolved& r = entry.second;
+        const Resolved& r = entry.second;
         if (uint32_t(entry.first) != base) return false;
         if (r.res) {
             Release(r.res);

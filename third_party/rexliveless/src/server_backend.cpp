@@ -1,9 +1,5 @@
-// Backend that talks to a RexLiveless server (U:\NewReTip\Server).
-//
-// The account token is remembered in <data dir>/account.json. While signed in,
-// /api/sync runs every few seconds: it is the presence heartbeat and returns
-// friends, friend requests and notifications. If the server can't be reached
-// the remembered profile still signs in, offline, and keeps retrying.
+// Direct connections keep the original account flow. The Windows multiplayer
+// adapter stores its HTTPS session separately and never saves relay tickets.
 
 #include <algorithm>
 #include <cctype>
@@ -28,11 +24,14 @@
 
 #include <nlohmann/json.hpp>
 
+#include "remember.h"
 #include "assets.h"
 #include "backend.h"
 #include "http.h"
+#include "lan_mode.h"
 #include "log.h"
 
+namespace rexglue_guide::sessions { uint64_t AbsentThrough(); }
 namespace rexglue_guide {
 namespace {
 
@@ -102,6 +101,14 @@ class ServerBackend final : public Backend {
         title_dir_(data_dir / "titles"),
         game_gamerpic_dir_(data_dir / "game_gamerpics"),
         achievement_icon_dir_(data_dir / "achievement_icons") {
+    if (lan_mode::Picker()) {
+      lan_root_ = data_dir;
+      std::string saved;
+      if (lan_mode::Hub()) saved = "10.77.42.1";
+      else std::getline(std::ifstream(data_dir / "lan-server.txt"), saved);
+      if (!saved.empty()) SelectLan(saved, false);
+      return;
+    }
     const char* env = std::getenv("REXLIVELESS_SERVER");
     server_url_ = env && *env ? env : kDefaultServer;
     http::ParseUrl(server_url_, &endpoint_);
@@ -109,74 +116,245 @@ class ServerBackend final : public Backend {
     // Account activation waits for an explicit sign-in from the Guide.
   }
 
+  void SetMultiplayerActive(bool enabled) override {
+    if (scoped_ && service_enabled_ == enabled) return;
+    // The game must observe a signed-out player to unwind the multiplayer
+    // screens. Restore the same local identity only once it has left them.
+    if ((!scoped_ || (!enabled && restore_after_idle_)) && !token_.empty() && !signed_in_) {
+      me_ = remembered_;
+      signed_in_ = true;
+    }
+    scoped_ = true;
+    service_enabled_ = enabled;
+    if (enabled) {
+      worker_.SetEnabled(true);
+      images_.SetEnabled(true);
+      next_sync_ = 0;
+    } else {
+      CancelRequests();
+      const bool local = signed_in_;
+      const Profile profile = me_;
+      ClearSession();
+      signed_in_ = local;
+      if (local) me_ = profile;
+    }
+    PublishSnapshot();
+  }
+
+  void ExpireSoloLobby() override {
+    CancelRequests();
+    ClearSession();
+    restore_after_idle_ = scoped_;
+    PublishSnapshot();
+    if (!scoped_ && on_notification) on_notification({.text = "Lobby closed after 5 minutes alone. Your profile is saved."});
+  }
+
   void Update(double now) override {
+    if (lan_picker() && server_url_.empty()) return;
+    if (!service_enabled_) return;
     now_ = now;
     worker_.Pump();
     images_.Pump();
+    if (scoped_ && !signed_in_) return;
+    if (signed_in_ && !authentication_pending_ && !sync_in_flight_) {
+      if (now >= next_sync_ ||
+          (endpoint_.host=="127.0.0.1" && std::getenv("BLOODSHOT_LOGIN_NONCE") &&
+           retirement_.Due(now, connected_ && !failed_syncs_))) Sync();
+    }
+    if (scoped_ && !connected_) return;
     PumpGameGamerpics();
     if (!gamerpics_listed_) ListGamerpics();
     if (!themes_listed_) ListThemes();
     if (!titles_listed_) ListTitles();
-    if (signed_in_ && !authentication_pending_ && !sync_in_flight_ && now - last_sync_ >= kSyncInterval) Sync();
+  }
+
+  bool CheckIdle(double now, bool activity, bool protected_session, bool paused = false) override {
+    if ((scoped_ && !service_enabled_) || !signed_in_ || authentication_pending_ || protected_session ||
+        (!scoped_ && (!idle_seconds_ || !connected_))) {
+      idle_since_ = -1;
+      warned_ = false;
+      return false;
+    }
+    // A key or mouse movement on restore cannot revive an expired connection,
+    // even if the process was suspended for the entire timeout.
+    const int limit = scoped_ ? 300 : idle_seconds_;
+    if (idle_since_ < 0 || now < idle_since_ || (activity && now - idle_since_ <= limit)) {
+      idle_since_ = now;
+      warned_ = false;
+      return false;
+    }
+    const double remaining = limit - (now - idle_since_);
+    if (remaining <= 0) {
+      // No logout request: the saved token remains usable. Ignore late replies
+      // from this session, including a sync completing on the timeout frame.
+      RG_INFO("RexLiveless idle timeout after {} seconds (paused={})", limit, paused);
+      CancelRequests();
+      ClearSession();
+      restore_after_idle_ = scoped_;
+      PublishSnapshot();
+      if (!scoped_ && on_notification) on_notification({.text = "Idle. Select your saved profile to reconnect."});
+      return true;
+    }
+    if (!paused && !warned_ && remaining <= 30) {
+      warned_ = true;
+      RG_INFO("RexLiveless idle warning ({} seconds remaining)", int(remaining + 0.5));
+      if (on_notification) on_notification({.text = kIdleWarning});
+    }
+    return false;
   }
 
   bool signed_in() const override { return signed_in_; }
   const Profile& me() const override { return me_; }
-  std::string remembered_gamertag() const override { return token_.empty() ? "" : remembered_.gamertag; }
+  bool ManagedAdapter() const {
+    const char* nonce = std::getenv("BLOODSHOT_LOGIN_NONCE");
+    return lan_picker() && nonce && *nonce;
+  }
+  std::string remembered_gamertag() const override {
+    if (ManagedAdapter()) return saved_name_;
+    return token_.empty() ? "" : remembered_.gamertag;
+  }
   int remembered_gamerpic() const override { return remembered_.gamerpic; }
 
-  void CreateAccount(const std::string& gamertag, const std::string& password, int gamerpic,
-                     Callback done) override {
+  // RexLiveless credentials stay inside the native HTTPS client. The local
+  // game adapter only receives a display name, picture index and launch nonce.
+  void IdentityRequest(std::string path, json body, std::string saved, Callback done) {
+    if (!service_enabled_ || !ManagedAdapter() || endpoint_.host!="127.0.0.1" || endpoint_.tls)
+      return done({false, "Open Multiplayer through Play Multiplayer.cmd first."});
     InvalidateAccountRequests();
-    authentication_pending_ = true;
-    Post("POST", "/api/account/create", {{"gamertag", gamertag}, {"password", password}, {"gamerpic", gamerpic}},
-         [this, done](const http::Response& r) { FinishLogin(r, done); });
+    authentication_pending_=true;
+    const auto generation=account_generation_;
+    worker_.Post({kDefaultHost,443,true}, "POST", path, body.dump(), saved,
+      [this, generation, saved, done](const http::Response& r) {
+        if(generation!=account_generation_) return;
+        if(r.status!=200) {
+          authentication_pending_=false;
+          if(!saved.empty() && (r.status==401 || r.status==403)) {
+            saved_login::clear(saved_login::file());
+            saved_name_.clear();
+            return done({false,"Session expired. Sign in with your existing RexLiveless profile."});
+          }
+          return done({false,ErrorOf(r)});
+        }
+        std::string session;
+        Profile profile;
+        try {
+          auto j=json::parse(r.body);
+          session=saved.empty()?j.at("token").get<std::string>():saved;
+          profile=ParseProfile(j.at(saved.empty()?"profile":"me"));
+          if(session.empty() || session.size()>8192 || session.find_first_of("\r\n")!=std::string::npos ||
+              !profile.xuid || !ValidateGamertag(profile.gamertag).empty()) throw std::runtime_error("profile");
+        } catch(...) {
+          authentication_pending_=false;
+          return done({false,"Could not verify the RexLiveless profile."});
+        }
+        auto name=profile.gamertag;
+        if(saved.empty()) {
+          saved_login::clear(saved_login::file());
+          saved_name_.clear();
+          if(saved_login::save(saved_login::file(),json{{"name",name},{"token",session}}.dump()))
+            saved_name_=name;
+        }
+        json local={{"gamertag",name},{"gamerpic",profile.gamerpic}};
+        worker_.Post(endpoint_,"POST","/local/join",local.dump(),std::getenv("BLOODSHOT_LOGIN_NONCE"),
+          [this,generation,session,done](const http::Response& reply){
+            if(generation!=account_generation_) return;
+            FinishLogin(reply,[this,session,done](const Result& result){
+              if(result.ok) picture_session_=session;
+              done(result);
+            });
+          });
+      });
   }
 
-  void SignIn(const std::string& gamertag, const std::string& password, Callback done) override {
-    InvalidateAccountRequests();
-    authentication_pending_ = true;
-    Post("POST", "/api/account/login", {{"gamertag", gamertag}, {"password", password}},
-         [this, done](const http::Response& r) { FinishLogin(r, done); });
+  void CreateAccount(const std::string& name,const std::string& password,int pic,Callback done) override {
+    if (!ManagedAdapter()) return DirectCreateAccount(name, password, pic, done);
+    IdentityRequest("/api/account/create",{{"gamertag",name},{"password",password},{"gamerpic",pic}}, {},done);
+  }
+
+  void SignIn(const std::string& name,const std::string& password,Callback done) override {
+    if (!ManagedAdapter()) return DirectSignIn(name, password, done);
+    IdentityRequest("/api/account/login",{{"gamertag",name},{"password",password}}, {},done);
   }
 
   void SignInRemembered(Callback done) override {
-    if (token_.empty()) return done({false, "No saved account."});
-    InvalidateAccountRequests();
-    authentication_pending_ = true;
-    Post("POST", "/api/sync", SyncBody(), [this, done](const http::Response& r) {
-      authentication_pending_ = false;
-      if (r.status == 401) {
-        // The remembered account (signed in from the start) is no longer valid.
-        if (signed_in_) SignOut();
-        else ForgetToken();
-        return done({false, "Please sign in again."});
-      }
-      // Reachable or not, the remembered profile is signed in.
-      InvalidateAccountRequests();
-      ClearSession();
-      me_ = remembered_;
-      signed_in_ = true;
-      last_sync_ = now_;
-      if (r.status == 200) ApplySync(r.body);
-      PublishSnapshot();
-      done({});
-    });
+    if (!ManagedAdapter()) return DirectSignInRemembered(done);
+    std::string token;
+    try {
+      auto j=json::parse(saved_login::load(saved_login::file()));
+      if(!saved_name_.empty() && j.at("name")==saved_name_) token=j.at("token").get<std::string>();
+    } catch(...) {}
+    if(token.empty()) {
+      saved_name_.clear();
+      return done({false,"Sign in again with your existing account."});
+    }
+    IdentityRequest("/api/sync",SyncBody(),token,done);
   }
 
   void SignOut() override {
+    if (!ManagedAdapter()) return DirectSignOut();
+    saved_login::clear(saved_login::file());
+    saved_name_.clear();
+    DisconnectRelay();
+  }
+
+  // A local relay ticket can expire independently of the HTTPS identity.
+  void DisconnectRelay() {
+    picture_session_.clear();
     InvalidateAccountRequests();
-    if (!token_.empty()) Post("POST", "/api/account/logout", json::object(), nullptr);
-    ForgetToken();
+    if(!token_.empty()) worker_.Post(endpoint_,"POST","/local/leave","{}",token_,nullptr);
+    token_.clear();
+    remembered_={};
     ClearSession();
     PublishSnapshot();
   }
 
-  void SetGamerpic(int gamerpic) override {
-    me_.gamerpic = gamerpic;
-    SaveAccount();
-    Post("POST", "/api/profile", {{"gamerpic", gamerpic}}, nullptr);
-    PublishSnapshot();
+
+  // Never send the account credential to the local relay or use a relay
+  // ticket for an account operation.
+  std::string picture_session_;
+  bool picture_pending_=false;
+
+  void PictureNotice(const char* text) {
+    if(on_notification) on_notification({.text=text});
+  }
+
+  void SetGamerpic(int pic) override {
+    if (!ManagedAdapter()) return DirectSetGamerpic(pic);
+    if(pic<0 || pic>=assets::kGamerpicCount)
+      return PictureNotice("Choose a built-in gamerpic.");
+    if(!signed_in_ || !service_enabled_ || picture_session_.empty())
+      return PictureNotice("Sign in to RexLiveless before changing your gamerpic.");
+    if(picture_pending_) return PictureNotice("Still saving your previous gamerpic. Try again shortly.");
+    picture_pending_=true;
+    const auto generation=account_generation_;
+    const json change={{"gamerpic",pic}};
+    worker_.Post({kDefaultHost,443,true},"POST","/api/profile",change.dump(),picture_session_,
+      [this,generation,pic,change](const http::Response& r) {
+        if(generation!=account_generation_) return;
+        picture_pending_=false;
+        if(r.status==401 || r.status==403) {
+          picture_session_.clear();
+          return PictureNotice("Gamerpic not saved. Sign out and sign back in to RexLiveless.");
+        }
+        if(r.status!=200 && r.status!=204)
+          return PictureNotice("Could not confirm your gamerpic. Check your connection and try again.");
+        if(r.status==200 && !r.body.empty()) {
+          const auto j=json::parse(r.body,nullptr,false);
+          if(!j.is_object() || j.contains("error") ||
+             (j.contains("profile") && (!j["profile"].is_object() ||
+               !j["profile"].contains("gamerpic") || j["profile"]["gamerpic"]!=pic)))
+            return PictureNotice("Gamerpic not confirmed. Sign in again to refresh your picture.");
+        }
+        picture_pending_=true;
+        Post("POST","/api/profile",change,[this,pic](const http::Response& reply) {
+          picture_pending_=false;
+          if(reply.status!=200)
+            return PictureNotice("Gamerpic saved online. Sign in again to refresh this PC.");
+          me_.gamerpic=remembered_.gamerpic=pic;
+          PublishSnapshot();
+          PictureNotice("Gamerpic saved to RexLiveless.");
+        });
+      });
   }
 
   void SetMotto(const std::string& motto) override {
@@ -328,13 +506,14 @@ class ServerBackend final : public Backend {
       std::string png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
       if (!png.empty()) return gamerpic_png_[gamerpic] = std::move(png);
     }
-    if (gamerpic_requested_.insert(gamerpic).second) {
+    if (service_enabled_ && now_ >= gamerpic_retry_after_[gamerpic] && gamerpic_requested_.insert(gamerpic).second) {
       // Signed in: a player's own photo is only theirs to see until an admin
       // trusts them.
       worker_.Post(endpoint_, "GET", "/api/gamerpics/" + std::to_string(gamerpic), "", token_,
                    [this, gamerpic, path](const http::Response& r) {
                      if (r.status != 200 || r.body.empty()) {
-                       gamerpic_requested_.erase(gamerpic);  // asked again on a later draw
+                       gamerpic_requested_.erase(gamerpic);
+                       gamerpic_retry_after_[gamerpic] = now_ + 60;
                        return;
                      }
                      std::error_code ec;
@@ -407,7 +586,7 @@ class ServerBackend final : public Backend {
       std::string image((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
       if (!image.empty()) return theme_images_[name] = std::move(image);
     }
-    if (theme_images_requested_.insert(name).second) {
+    if (service_enabled_ && theme_images_requested_.insert(name).second) {
       const std::string url = "/api/themes/" + std::to_string(id) + "/image?v=" + std::to_string(updated);
       worker_.Post(endpoint_, "GET", url, "", "", [this, name, path](const http::Response& r) {
         if (r.status != 200 || r.body.empty()) return;  // not asked again: the picture is gone
@@ -435,7 +614,7 @@ class ServerBackend final : public Backend {
       std::string image((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
       if (!image.empty()) return title_icons_[name] = std::move(image);
     }
-    if (title_icons_requested_.insert(name).second) {
+    if (service_enabled_ && title_icons_requested_.insert(name).second) {
       const std::string url = "/api/titles/" + title_id + "/icon?v=" + std::to_string(version);
       worker_.Post(endpoint_, "GET", url, "", "", [this, name, path](const http::Response& r) {
         if (r.status != 200 || r.body.empty()) return;  // not asked again: the icon is gone
@@ -565,7 +744,7 @@ class ServerBackend final : public Backend {
       std::string png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
       if (!png.empty()) return game_gamerpic_png_[name] = std::move(png);
     }
-    if (!fetch || game_gamerpic_missing_.count(name) || game_gamerpic_requested_.count(name)) return {};
+    if (!service_enabled_ || !fetch || game_gamerpic_missing_.count(name) || game_gamerpic_requested_.count(name)) return {};
     if (auto it = game_gamerpic_retry_at_.find(name); it != game_gamerpic_retry_at_.end() && now_ < it->second) return {};
     // Wanted (PumpGameGamerpics sends for it).
     game_gamerpic_wanted_[name] = {title_id, id, now_};
@@ -624,7 +803,7 @@ class ServerBackend final : public Backend {
       std::string image((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
       if (!image.empty()) return achievement_icons_[name] = std::move(image);
     }
-    if (achievement_icons_requested_.insert(name).second) {
+    if (service_enabled_ && achievement_icons_requested_.insert(name).second) {
       const std::string url = "/api/titles/" + title_id + "/achievements/" + std::to_string(id) + "/icon?v=" +
                               std::to_string(version);
       images_.Post(endpoint_, "GET", url, "", "", [this, name, path](const http::Response& r) {
@@ -639,8 +818,20 @@ class ServerBackend final : public Backend {
   }
 
   bool connected() const override { return connected_; }
+  bool lan_picker() const override { return !lan_root_.empty(); }
+  std::string lan_address() const override {
+    return lan_picker() && !server_url_.empty() ? server_url_.substr(7) : "";
+  }
+  std::string SetLanAddress(const std::string& address) override {
+    if (ManagedAdapter() || signed_in_) return "The multiplayer adapter manages its own address.";
+    return SelectLan(address, true);
+  }
   std::string server_name() const override { return "RexLiveless (" + endpoint_.host + ":" + std::to_string(endpoint_.port) + ")"; }
   std::string unofficial_server() const override {
+    if (lan_picker() && server_url_.empty()) return "";
+    // Play Multiplayer connects through its own local transport. Keep the
+    // warning for alternative servers, including manually selected LAN hosts.
+    if (ManagedAdapter() && endpoint_.host == "127.0.0.1" && !endpoint_.tls) return "";
     // By host, so REXLIVELESS_SERVER naming the real server another way
     // (a trailing slash, its port) doesn't count.
     std::string host = endpoint_.host;
@@ -653,8 +844,40 @@ class ServerBackend final : public Backend {
     return snapshot_;
   }
 
+  PacketIdentity NetworkIdentity() const override {
+    std::lock_guard lock(snapshot_mutex_);
+    return {snapshot_.token.empty() ? 0 : snapshot_.me.xuid, snapshot_.public_ip};
+  }
+
  private:
+  std::string SelectLan(const std::string& text, bool save) {
+    http::Endpoint next;
+    if (!lan_mode::Parse(text, next.host, next.port, lan_mode::Hub()))
+      return lan_mode::Hub() ? "The invite test uses 10.77.42.1 only." :
+             "Enter a private IPv4 address such as 192.168.1.25, optionally followed by :port.";
+    const auto port = std::to_string(next.port);
+    const auto address = next.host + ":" + port;
+    if (save) {
+      std::error_code ec;
+      std::filesystem::create_directories(lan_root_, ec);
+      std::ofstream out(lan_root_ / "lan-server.txt");
+      if (ec || !(out << address << std::endl)) return "Could not save the server address.";
+      CancelRequests();
+    }
+    ClearSession();
+    token_.clear();
+    remembered_ = {};
+    endpoint_ = next;
+    server_url_ = "http://" + address;
+    account_path_ = lan_root_ / "servers" / (next.host + "-" + port) / "account.json";
+    LoadAccount();
+    if (save) PublishSnapshot();
+    return {};
+  }
+
   void ClearSession() {
+    restore_after_idle_ = false;
+    sync_tag_.clear();
     signed_in_ = false;
     connected_ = false;
     first_sync_ = true;
@@ -667,6 +890,9 @@ class ServerBackend final : public Backend {
     newest_message_ = 0;
     own_photo_ = 0;
     failed_syncs_ = 0;
+    idle_seconds_ = 0;
+    idle_since_ = -1;
+    warned_ = false;
     reported_.clear();
     public_ip_.clear();
     relay_key_.clear();
@@ -675,8 +901,25 @@ class ServerBackend final : public Backend {
     is_admin_ = false;
   }
 
+  void CancelRequests() {
+    InvalidateAccountRequests();
+    for (auto* worker : {&worker_, &images_}) {
+      worker->SetEnabled(false);
+      if (service_enabled_) worker->SetEnabled(true);
+    }
+    titles_in_flight_ = false;
+    gamerpic_requested_.clear();
+    game_gamerpic_requested_.clear();
+    game_gamerpic_wanted_.clear();
+    game_gamerpics_in_flight_ = 0;
+    theme_images_requested_.clear();
+    title_icons_requested_.clear();
+    achievement_icons_requested_.clear();
+  }
+
   void InvalidateAccountRequests() {
     ++account_generation_;
+    picture_pending_=false;
     authentication_pending_ = false;
     gamerpic_games_in_flight_ = false;
     sync_in_flight_ = achievements_in_flight_ = title_report_in_flight_ = false;
@@ -687,6 +930,14 @@ class ServerBackend final : public Backend {
 
   void PostAccount(const std::string& method, const std::string& path, std::string body,
                    http::Worker::Done done, const std::string& content_type = "application/json") {
+    if (lan_picker() && server_url_.empty()) {
+      if (done) done({.error = "Choose a LAN server first."});
+      return;
+    }
+    if (!service_enabled_) {
+      if (done) done({.error = "Open Multiplayer to connect."});
+      return;
+    }
     const uint64_t generation = account_generation_;
     worker_.Post(endpoint_, method, path, std::move(body), token_,
                  [this, generation, done = std::move(done)](const http::Response& response) {
@@ -701,20 +952,33 @@ class ServerBackend final : public Backend {
 
   // SetTitle's presence is the game's name (for now).
   json SyncBody() const {
-    return {{"presence", presence_},
+    json body = {{"presence", presence_},
             {"title_id", title_id_},
             {"title_name", presence_},
             {"theme_id", theme_in_use_},
             {"platform", ThisPlatform()}};
+    const char* lan = std::getenv("C2_LAN_CLOCK");
+    if (lan && std::strcmp(lan, "1") == 0) body["lan_v2"] = true;
+    return body;
   }
 
   void Sync() {
     sync_in_flight_ = true;
-    Post("POST", "/api/sync", SyncBody(), [this](const http::Response& r) {
+    // Only the LAN server advertises sync_tag. A fresh login, failed request
+    // or reconnect must always retrieve a complete snapshot.
+    const bool conditional = connected_ && !first_sync_ && !failed_syncs_ && !sync_tag_.empty();
+    auto body = conditional ? json{{"lan_v2", true}, {"if_sync", sync_tag_}} : SyncBody();
+    if (endpoint_.host=="127.0.0.1" && std::getenv("BLOODSHOT_LOGIN_NONCE"))
+      if (auto n=retirement_.Proof()) body["_c2_absent_through"]=n;
+    Post("POST", "/api/sync", body, [this, conditional](const http::Response& r) {
       sync_in_flight_ = false;
-      last_sync_ = now_;
+      if (conditional && r.status == 204 && connected_ && !sync_tag_.empty()) {
+        next_sync_ = now_ + sync_interval_;
+        return;
+      }
       if (r.status == 401 && signed_in_) {
-        SignOut();
+        if (ManagedAdapter()) DisconnectRelay();
+        else DirectSignOut();
         if (on_notification) on_notification({.text = "You were signed out. Please sign in again."});
         return;
       }
@@ -726,15 +990,17 @@ class ServerBackend final : public Backend {
           connected_ = false;
           PublishSnapshot();
         }
-        // Try again soon rather than a full interval later.
-        last_sync_ = now_ - kSyncInterval + 1.0;
+        // Keep the first two retries quick. Avoid hammering a failed service
+        // once the Guide has gone offline. Cap the delay at one minute.
+        const int power = std::clamp(failed_syncs_ - kSyncFailuresBeforeLost + 1, 0, 6);
+        next_sync_ = now_ + std::min(60, 1 << power);
         return;
       }
       failed_syncs_ = 0;
     });
   }
 
-  void SyncSoon() { last_sync_ = now_ - kSyncInterval + 0.2; }
+  void SyncSoon() { next_sync_ = std::min(next_sync_, now_ + 0.2); }
 
   void FinishLogin(const http::Response& r, const Callback& done) {
     authentication_pending_ = false;
@@ -849,14 +1115,37 @@ class ServerBackend final : public Backend {
         }
       }
       const bool reconnect = !connected_ && !first_sync_;
+      // A scoped client owns its five-minute menu limit. Keep the server's
+      // normal heartbeat unless it explicitly offers a slower one.
+      const auto seconds = [&](const char* key, int minimum, int maximum, int fallback) {
+        const auto i = j.find(key);
+        if (i == j.end() || !i->is_number_integer() || *i < minimum || *i > maximum) return fallback;
+        return i->get<int>();
+      };
+      sync_interval_ = seconds("sync_interval_seconds", 3, 15, int(kSyncInterval));
+      next_sync_ = now_ + sync_interval_;
+      sync_tag_.clear();
+      const char* lan = std::getenv("C2_LAN_CLOCK");
+      const auto tag = j.find("sync_tag");
+      if (lan && std::strcmp(lan, "1") == 0 && tag != j.end() && tag->is_string()) {
+        const auto& value = tag->get_ref<const std::string&>();
+        if (value.size() == 16 && value.find_first_not_of("0123456789abcdef") == std::string::npos)
+          sync_tag_ = value;
+      }
+      const int idle = seconds("menu_idle_seconds", 60, 1800, 0);
+      if (!scoped_ && (idle_seconds_ != idle || !connected_)) {
+        idle_since_ = -1;
+        warned_ = false;
+      }
+      idle_seconds_ = idle;
       me_ = std::move(me);
       if (me_.gamertag != remembered_.gamertag || me_.gamerpic != remembered_.gamerpic) {
         remembered_ = me_;
         SaveAccount();
       }
       public_ip_ = public_ip;
-      xts_port_ = xts_port;
-      relay_port_ = relay_port;
+      xts_port_ = lan_picker() ? 0 : xts_port;
+      relay_port_ = lan_picker() ? 0 : relay_port;
       relay_key_ = relay_key;
       friends_ = std::move(friends);
       requests_ = std::move(requests);
@@ -886,13 +1175,15 @@ class ServerBackend final : public Backend {
   }
 
   void ListThemes() {
+    if (now_ < retry_themes_) return;
     themes_listed_ = true;
     themes_in_flight_ = true;
     // Signed in, it says which this player likes.
     PostAccount("GET", "/api/themes", "", [this](const http::Response& r) {
       themes_in_flight_ = false;
       if (r.status != 200) {
-        themes_listed_ = false;  // again on a later frame
+        themes_listed_ = false;
+        retry_themes_ = now_ + 60;
         return;
       }
       try {
@@ -942,12 +1233,14 @@ class ServerBackend final : public Backend {
   }
 
   void ListTitles() {
+    if (now_ < retry_titles_) return;
     titles_listed_ = true;
     titles_in_flight_ = true;
     worker_.Post(endpoint_, "GET", "/api/titles", "", "", [this](const http::Response& r) {
       titles_in_flight_ = false;
       if (r.status != 200) {
-        titles_listed_ = false;  // again on a later frame
+        titles_listed_ = false;
+        retry_titles_ = now_ + 60;
         return;
       }
       try {
@@ -1033,11 +1326,12 @@ class ServerBackend final : public Backend {
   void PublishSnapshot() {
     std::lock_guard lock(snapshot_mutex_);
     snapshot_.signed_in = signed_in_;
+    snapshot_.local_only = !service_enabled_;
     snapshot_.connected = connected_;
     snapshot_.me = me_;
     snapshot_.friends = friends_;
     snapshot_.public_ip = public_ip_;
-    snapshot_.token = token_;
+    snapshot_.token = signed_in_ && service_enabled_ ? token_ : std::string{};
     snapshot_.server_host = endpoint_.host;
     snapshot_.server_port = endpoint_.port;
     snapshot_.server_tls = endpoint_.tls;
@@ -1046,7 +1340,62 @@ class ServerBackend final : public Backend {
     snapshot_.relay_key = relay_key_;
   }
 
+  void DirectCreateAccount(const std::string& gamertag, const std::string& password, int gamerpic,
+                     Callback done) {
+    InvalidateAccountRequests();
+    authentication_pending_ = true;
+    Post("POST", "/api/account/create", {{"gamertag", gamertag}, {"password", password}, {"gamerpic", gamerpic}},
+         [this, done](const http::Response& r) { FinishLogin(r, done); });
+  }
+
+  void DirectSignIn(const std::string& gamertag, const std::string& password, Callback done) {
+    InvalidateAccountRequests();
+    authentication_pending_ = true;
+    Post("POST", "/api/account/login", {{"gamertag", gamertag}, {"password", password}},
+         [this, done](const http::Response& r) { FinishLogin(r, done); });
+  }
+
+  void DirectSignInRemembered(Callback done) {
+    if (token_.empty()) return done({false, "No saved account."});
+    InvalidateAccountRequests();
+    authentication_pending_ = true;
+    Post("POST", "/api/sync", SyncBody(), [this, done](const http::Response& r) {
+      authentication_pending_ = false;
+      if (r.status == 401) {
+        // The remembered account (signed in from the start) is no longer valid.
+        if (signed_in_) SignOut();
+        else ForgetToken();
+        return done({false, "Please sign in again."});
+      }
+      // Reachable or not, the remembered profile is signed in.
+      InvalidateAccountRequests();
+      ClearSession();
+      me_ = remembered_;
+      signed_in_ = true;
+      next_sync_ = now_ + kSyncInterval;
+      if (r.status == 200) ApplySync(r.body);
+      PublishSnapshot();
+      done({});
+    });
+  }
+
+  void DirectSignOut() {
+    InvalidateAccountRequests();
+    if (!token_.empty()) Post("POST", "/api/account/logout", json::object(), nullptr);
+    ForgetToken();
+    ClearSession();
+    PublishSnapshot();
+  }
+
+  void DirectSetGamerpic(int gamerpic) {
+    me_.gamerpic = gamerpic;
+    SaveAccount();
+    Post("POST", "/api/profile", {{"gamerpic", gamerpic}}, nullptr);
+    PublishSnapshot();
+  }
+
   void LoadAccount() {
+    if (ManagedAdapter()) return LoadAdapterAccount();
     std::ifstream file(account_path_);
     if (!file) {
       RG_INFO("RexLiveless: no saved account at {}", account_path_.string());
@@ -1075,6 +1424,7 @@ class ServerBackend final : public Backend {
   // failed or cut-short write never leaves half a file. A failure is logged:
   // without the file the player has to sign in again next time.
   void SaveAccount() {
+    if (ManagedAdapter()) return;
     std::error_code ec;
     std::filesystem::create_directories(account_path_.parent_path(), ec);
     if (ec) {
@@ -1124,6 +1474,15 @@ class ServerBackend final : public Backend {
     SaveAccount();
   }
 
+  void LoadAdapterAccount() {
+    if(endpoint_.host!="127.0.0.1") return;
+    try {
+      auto j=json::parse(saved_login::load(saved_login::file()));
+      auto name=j.at("name").get<std::string>();
+      if(ValidateGamertag(name).empty()) saved_name_=name;
+    } catch(...) {}
+  }
+
   // <data dir>/achievements.json: {"owner": xuid, "accounts": {xuid: first sign-in}}.
   // Returns the earliest unlock time that counts for this account (0 = all).
   int64_t AchievementsSince(uint64_t xuid) {
@@ -1162,6 +1521,7 @@ class ServerBackend final : public Backend {
   }
 
   std::filesystem::path account_path_;
+  std::filesystem::path lan_root_;
   std::filesystem::path gamerpic_dir_;
   std::filesystem::path theme_dir_;
   std::filesystem::path title_dir_;
@@ -1172,27 +1532,57 @@ class ServerBackend final : public Backend {
   http::Worker worker_;
   http::Worker images_;  // game gamerpics from the archive's CDN, apart from the server's requests
 
-  std::string token_;
+  std::string saved_name_, token_;
   uint64_t account_generation_ = 0;
   bool authentication_pending_ = false;
   Profile remembered_;
   Profile me_;
   bool signed_in_ = false;
+  bool scoped_ = false, service_enabled_ = true;
+  bool restore_after_idle_ = false;
   bool connected_ = false;
   bool first_sync_ = true;
   bool sync_in_flight_ = false;
   bool achievements_in_flight_ = false;
   double now_ = 0.0;
-  double last_sync_ = -100.0;
+// Owned by the Guide update thread. A host revision can trigger only one
+// early sync. The normal sync still carries the proof if a request is lost.
+struct RetirementPoll {
+  double check_at = 0;
+  uint64_t submitted = 0;
+
+  bool Due(double now, bool healthy) {
+    if (!healthy || now < check_at) return false;
+    check_at = now + 0.20;
+    return sessions::AbsentThrough() > submitted;
+  }
+  uint64_t Proof() {
+    // Recheck using the game mutex just before sending. A new host may
+    // have appeared since Due(). The adapter also checks revision ordering.
+    auto n = sessions::AbsentThrough();
+    if (n > submitted) submitted = n;
+    return n;
+  }
+};
+
+  RetirementPoll retirement_;
+  double next_sync_ = 0;
+  double retry_themes_ = 0, retry_titles_ = 0;
+  int idle_seconds_ = 0;
+  double idle_since_ = -1;
+  bool warned_ = false;
   uint64_t newest_notification_ = 0;
   uint64_t newest_message_ = 0;
   int failed_syncs_ = 0;
+  int sync_interval_ = int(kSyncInterval);
+  std::string sync_tag_;
   std::vector<Message> messages_;
   std::vector<int> server_gamerpics_;
   int own_photo_ = 0;  // the account's uploaded photo, 0 if none
   bool gamerpics_listed_ = false;
   std::map<int, std::string> gamerpic_png_;
   std::set<int> gamerpic_requested_;
+  std::map<int, double> gamerpic_retry_after_;
   std::vector<ServerTheme> themes_;
   std::string themes_version_;
   bool themes_listed_ = false;

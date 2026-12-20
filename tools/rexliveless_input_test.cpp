@@ -1,4 +1,7 @@
 #include <cassert>
+#include "../third_party/rexliveless/src/live.h"
+#include "../third_party/rexliveless/src/net.h"
+#include "core/log.h"
 #include <cstdio>
 #include <imgui.h>
 #include <SDL3/SDL_gamepad.h>
@@ -29,10 +32,12 @@ bool SettingsMessage(void*, uint32_t message, uintptr_t key, intptr_t flags, int
 }
 void DrawSettingsMenu(double) {}
 void SetGuideInputOpen(bool) {}
+input::PadFamily ControllerPromptFamily(input::PadFamily family) { return family; }
 void SetPcSettingsSuspended(bool) {}
 void KeyboardPad(int, input::Pad&) {}
 }
 namespace app {
+const GameInfo kGame{};
 Settings& Get(){static Settings settings;return settings;}
 uint32_t ResolveLanguage(uint32_t value){return value?value:kEnglish;}
 std::recursive_mutex& UiLock() { static std::recursive_mutex mutex; return mutex; }
@@ -43,6 +48,11 @@ bool Minimized(HostWindow) { return false; }
 #endif
 }
 namespace input { Pad PollController(int) { return {}; } }
+namespace logx { void Write(Level, const char*, ...) {} }
+namespace rexglue_guide::net {
+void SetTrafficTracing(bool) {}
+TrafficSample TakeTrafficSample(bool) { return {}; }
+}
 namespace gpu {
 uint64_t CreateUiTexture(uint32_t, uint32_t, const uint8_t*) { return 0; }
 void DestroyUiTexture(uint64_t) {}
@@ -53,7 +63,7 @@ void Install(rex::ui::IUISystem&, Config config) { translate=config.translate; }
 void Shutdown() {}
 bool IsOpen() { return false; }
 namespace guest { void InstallExports() {} void Shutdown() {} }
-namespace live { bool Online() { return false; } }
+namespace live { void RequestSignIn() {} LiveSnapshot Snapshot(int) { return {}; } bool Online() { return false; } }
 }
 
 using namespace rexglue_guide;
@@ -167,6 +177,37 @@ int main() {
     assert(frame().pad_held); // Closing-key release protection is preserved.
     io.AddKeyEvent(ImGuiKey_F10, false);
     assert(!frame().pad_held);
+    // Xbox LIVE opens the Guide in merged mode, without a fixed pad index.
+    auto typing = [&]() {
+        ImGui::NewFrame();
+        auto result = input.Poll(io.DeltaTime, true, -1);
+        ImGui::EndFrame();
+        return result;
+    };
+    ObservePad(0, 0x1000, 0, 0, 0, 0, 1);
+    assert(typing().pad_style.family == PadFamily::kPlayStation);
+    ObservePad(0, 0, 0, 0, 0, 0, 1);
+    ObservePad(3, 0, 0, 0, 45, 22, 0);
+    if (typing().pad_style.family != PadFamily::kPlayStation) {
+        std::puts("FAIL: releasing DualSense switched prompts to Xbox");
+        return 1;
+    }
+    io.AddInputCharacter('t');
+    nav = typing();
+    assert(!nav.pad_used && nav.pad_style.family == PadFamily::kPlayStation);
+    ObservePad(0, 0, 0, 0, 24000, 0, 1);
+    nav = typing();
+    assert(nav.pad_used && nav.pad_style.family == PadFamily::kPlayStation);
+    ObservePad(0, 0, 0, 0, 0, 0, 1);
+    ObservePad(1, 0, 200, 0, 0, 0, 0);
+    nav = typing();
+    assert(nav.pad_used && nav.pad_style.family == PadFamily::kXbox);
+    ObservePad(1, 0, 0, 0, 0, 0, 0);
+    ObservePad(2, 0x4000, 0, 0, 0, 0, 2);
+    assert(typing().pad_style.family == PadFamily::kSwitch);
+    ObservePad(2, 0, 0, 0, 0, 0, 2);
+    assert(typing().pad_style.face_labels[0] == SDL_GAMEPAD_BUTTON_LABEL_B);
+    std::puts("Typing: retained controller icons across release, idle, typing and device changes.");
     ImGui::DestroyContext();
     std::puts("Guide input: F10 normal/system press/release routing, controller ownership, one press, keyboard release and invalid ports passed.");
 }

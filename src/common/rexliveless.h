@@ -10,5 +10,7 @@ void DrawRexLiveless(double fps);
 void RexLivelessPad(int port, input::Pad& pad);
 void ShutdownRexLiveless();
 bool RexLivelessInputHeld();
+void RequestRevivalSignIn();
+bool RevivalSignedIn();
 bool RexLivelessOnline();
 }

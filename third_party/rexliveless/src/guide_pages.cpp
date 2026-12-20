@@ -62,9 +62,9 @@ std::vector<Row> GuideDialog::BuildRows(Page& page) {
 }
 
 Row GuideDialog::NeedSignIn(Row row) const {
-  if (!backend_->signed_in()) {
+  if (!backend_->signed_in() || !multiplayer_active_) {
     row.disabled = true;
-    row.detail = "SIGN IN";
+    row.detail = multiplayer_active_ ? "SIGN IN" : "OPEN MULTIPLAYER";
     row.activate = nullptr;
   }
   return row;
@@ -101,7 +101,7 @@ void GuideDialog::HomeRows(std::vector<Row>& rows, Page&) {
                   .detail = AchievementSummary(),
                   .glyph = Glyph::kTrophy,
                   .activate = [this] { Push({PageKind::kAchievements, config_.title_name}); }});
-  if (in) {
+  if (in && multiplayer_active_) {
     rows.push_back({.label = "My Profile",
                     .detail = std::to_string(backend_->me().gamerscore) + " G",
                     .avatars = {backend_->me().gamerpic},
@@ -147,6 +147,7 @@ void GuideDialog::GamesRows(std::vector<Row>& rows, Page&) {
 }
 
 void GuideDialog::SettingsRows(std::vector<Row>& rows, Page&) {
+  LanServerRow(rows);
   rows.push_back(NeedSignIn({.label = "Profile",
                              .icon = textures_.Icon(assets::Icon::kAccount),
                              .activate = [this] { Push({PageKind::kGamercard, "Profile", backend_->me().gamertag}); }}));
@@ -156,7 +157,10 @@ void GuideDialog::SettingsRows(std::vector<Row>& rows, Page&) {
   rows.push_back({.label = "System Settings",
                   .icon = textures_.Icon(assets::Icon::kSystem),
                   .activate = [this] { Push({PageKind::kSystem, "System Settings"}); }});
-  rows.push_back(NeedSignIn({.label = "Account Management",
+  if (!multiplayer_active_ && backend_->signed_in()) {
+    rows.push_back({.label = "Sign Out", .sub = backend_->me().gamertag,
+                    .icon = textures_.Icon(assets::Icon::kTurnOff), .activate = [this] { ConfirmSignOut(); }});
+  } else rows.push_back(NeedSignIn({.label = "Account Management",
                              .icon = textures_.Icon(assets::Icon::kPrivacy),
                              .activate = [this] { Push({PageKind::kAccount, "Account Management"}); }}));
   rows.push_back({.label = "Credits", .icon = textures_.Icon(assets::Icon::kFriends),

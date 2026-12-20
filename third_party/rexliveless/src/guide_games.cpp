@@ -301,7 +301,6 @@ void GuideDialog::ReportTitle() {
   }
   Backend* player1 = backends_[0].get();
   if (!player1 || !player1->signed_in() || !player1->connected()) return;
-  sessions::RefreshFriendSessions();
   // The game's name, achievement totals and named leaderboards, for profiles
   // and the server's list of games (sent once a session).
   uint32_t achievements_total = 0, gamerscore_total = 0;

@@ -281,9 +281,20 @@ bool PrepareGameCodeOffline(const GameFiles& game) {
 }
 
 bool PrepareGameCode(const GameFiles& game) {
-    if (!PrepareGameCodeOffline(game)) return false;
     std::error_code ec;
     const auto executable = fs::read_symlink("/proc/self/exe", ec).filename();
-    return !ec && dispatch::Load(ExeDir() / (executable.string() + ".so"));
+    if (ec) return false;
+    // The optional LAN host uses the original installation's guest library.
+    // Never rebuild or replace it from the alternate executable.
+    if (executable == "Condemned2LAN" || executable == "BloodshotLAN") {
+        std::vector<Image> images;
+        std::string stamp;
+        if (!Images(images) || images.size() != 1 || images.front().name != "Condemned2" ||
+            !Stamp(images.front(), game.xex, stamp) || !Current(images.front(), stamp))
+            return Failure("Open BloodierEdition.sh and finish preparing the native game before LAN play.");
+        return dispatch::Load(Code(images.front()));
+    }
+    if (!PrepareGameCodeOffline(game)) return false;
+    return dispatch::Load(ExeDir() / (executable.string() + ".so"));
 }
 } // namespace app

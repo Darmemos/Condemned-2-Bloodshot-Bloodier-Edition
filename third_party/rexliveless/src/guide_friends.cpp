@@ -17,6 +17,10 @@ using namespace ui;
 using assets::Sound;
 
 void GuideDialog::FriendsRows(std::vector<Row>& rows, Page&) {
+  if (backend_->connected() && !backend_->friends().empty() && screen_ == Screen::kGuide &&
+      !closing_ && !stacks_[size_t(blade_)].empty() &&
+      stacks_[size_t(blade_)].back().kind == PageKind::kFriends)
+    sessions::RefreshFriendSessions();
   std::vector<const Friend*> sorted;
   for (const Friend& f : backend_->friends()) sorted.push_back(&f);
   std::stable_sort(sorted.begin(), sorted.end(),

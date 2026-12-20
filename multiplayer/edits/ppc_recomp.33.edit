@@ -1,0 +1,131 @@
+@@ 0 0
+void combat(unsigned,unsigned=0,unsigned=0,unsigned=0);
+@@ 1 0
+#define GUARD_PLAYER
+// Only a host-observed opening on the authoritative remote model qualifies.
+#ifndef GUARD_TEST
+extern "C" __declspec(dllimport) void __stdcall GetSystemTimePreciseAsFileTime(void*);
+#define GUARD_SERVER_OFFSET 0x8292BB70u
+#endif
+#ifdef GUARD_PLAYER
+#define guardTrace(...) ((void)0)
+#else
+#define guardTrace(...) mark(__VA_ARGS__)
+#endif
+struct PendingGuard {
+    unsigned model;
+    unsigned long long when;
+    unsigned evaluating;
+    bool used;
+    unsigned server,player,track,clip;
+    bool bypass;
+};
+static PendingGuard pending;
+static unsigned long long guardNow(){
+    unsigned long long t=0;
+#ifdef GUARD_TEST
+    GetSystemTimeAsFileTime(&t);
+#else
+    GetSystemTimePreciseAsFileTime(&t);
+#endif
+    return t;
+}
+// Separate the 16.67 ms lookup limit from matching the normal activation.
+// At 30 fps that key can arrive a full frame after the opening.
+constexpr unsigned long long keyLimit=800000;
+void guardTransition(unsigned model,unsigned fresh,unsigned lo,unsigned hi,unsigned move,
+                     unsigned server,unsigned player,unsigned track,unsigned clip){
+    if(!fresh || !server || !model || !track || player==65535 || move!=814 ||
+       (clip!=298 && clip!=299)){pending={};return;}
+    const auto now=guardNow();
+    if(pending.model==model && pending.server==server && pending.player==player &&
+       pending.track==track && pending.clip==clip && now-pending.when<=keyLimit)return;
+    pending={};
+    if(lo<120 || hi>320 || hi<lo || hi-lo>60)return;
+#ifndef GUARD_PLAYER
+    if(!flag("credit"))return;
+#endif
+    pending={model,now,0,false,server,player,track,clip,false};
+    guardTrace(150,model,lo,hi,move);
+}
+static bool closeCredit(unsigned model,unsigned server,unsigned player){
+    if(!model || model!=pending.model)return false;
+    bool used=pending.used && pending.server==server && pending.player==player &&
+              guardNow()-pending.when<=keyLimit;
+    pending={};
+    guardTrace(155,model,used);
+    return used;
+}
+#ifndef GUARD_MANAGER_OFFSET
+#define GUARD_MANAGER_OFFSET 0x829343acu
+#endif
+static bool considerCredit(uint8_t* base,unsigned target,unsigned to,unsigned attacker,unsigned rec){
+    if(!to || to!=pending.model || pending.evaluating || pending.used ||
+       !target || !rec || !attacker)return false;
+    const unsigned attack=ppc_ld32(base+rec+48), clip=ppc_ld32(base+rec+20);
+    if(!((attack==120 && (clip==290 || clip==291)) ||
+         (attack==121 && (clip==288 || clip==289))))return false;
+    if(ppc_ld32(base+GUARD_SERVER_OFFSET)!=pending.server ||
+       ppc_ld16(base+to+18)!=pending.player)return false;
+    if(ppc_ld32(base+target)!=0x82030fd4u ||
+       ppc_ld32(base+target+4)!=to || ppc_ld32(base+target+872)!=to ||
+       ppc_ld32(base+target+856) || ppc_ld32(base+target+956) || ppc_ld32(base+target+1068) ||
+       !ppc_ld8(base+rec+44) ||
+       ppc_ld32(base+rec+108)!=attacker || ppc_ld8(base+rec+100))return false;
+    const unsigned mgr=ppc_ld32(base+GUARD_MANAGER_OFFSET),me=mgr?ppc_ld32(base+mgr+604):0;
+    const unsigned fx=me?ppc_ld32(base+me+308):0,host=fx?ppc_ld32(base+fx+36):0;
+    const unsigned own=ppc_ld32(base+attacker+24);
+    if(!host || !own || host==to || own==to || ppc_ld16(base+host+18)==65535 ||
+       ppc_ld16(base+host+18)!=ppc_ld16(base+own+18) ||
+       ppc_ld16(base+host+18)==ppc_ld16(base+to+18))return false;
+    const auto age=guardNow()-pending.when;
+    if(age>166666)return false;
+    pending.evaluating=target;
+    pending.bypass=false;
+    guardTrace(151,to,int(age/10),attack,clip);
+    return true;
+}
+
+
+@@ 48120 1
+	if(pending.evaluating && pending.evaluating==uint32_t(r28) &&
+          ppc_ld32(PPC_DISP(r1,120))==0x825436B4u && !pending.used){
+            pending.bypass=true;guardTrace(152,pending.model);goto loc_82542978;
+        }
+// 8254296C addi r3, r0, 0
+@@ 48636 0
+	bool mpStomp=false;
+@@ 49152 0
+	mpStomp=(uint32_t(r24)==136 && uint8_t(r5)!=0);
+@@ 49157 0
+	if(mpStomp) f30=ppc_single(f30*(14.0/12.0));
+@@ 50149 1
+	bool proposed=false;
+// 82543618 mfspr r12, 8
+@@ 50250 1
+	proposed=considerCredit(base,uint32_t(r29),uint32_t(r27),uint32_t(r30),uint32_t(r31));
+// 825436B0 bl 0x825428D8
+@@ 50253 1
+	if(proposed){pending.evaluating=0;proposed=pending.bypass;}
+// 825436B4 lwz r11, 24(r30)
+@@ 50264 1
+	{
+            unsigned own=ppc_ld32(PPC_DISP(r30,24));
+            if(own && r27)combat(40,ppc_ld16(base+own+18),ppc_ld16(PPC_DISP(r27,18)),r26!=0);
+        }
+// 825436C8 cmpli cr6, r11, 0
+@@ 50352 1
+	if(proposed){pending.used=true;combat(153,ppc_ld16(PPC_DISP(r27,18)),ppc_ld32(PPC_DISP(r31,48)));}
+// 82543774 or r7, r26, r26
+@@ 50396 1
+	if(proposed)guardTrace(154,r27);
+// 8254379C or r7, r24, r24
+@@ 51912 1
+	if(pending.model && r7==1 && r4==27 && r5 && r3 && ppc_ld32(PPC_DISP(r3,24))==pending.model && ppc_ld32(PPC_DISP(r5,0))==0x506c6179 &&
+          ppc_ld32(PPC_DISP(r5,4))==0x65725f50 && ppc_ld32(PPC_DISP(r5,8))==0x69706543 &&
+          ppc_ld32(PPC_DISP(r5,12))==0x6f6c6c69 && ppc_ld32(PPC_DISP(r5,16))==0x73696f6e &&
+          !ppc_ld8(PPC_DISP(r5,20)) && closeCredit(pending.model,ppc_ld32(base+GUARD_SERVER_OFFSET),ppc_ld16(base+pending.model+18)))return;
+// 82544088 mfspr r12, 8
+@@ 52885 1
+	if(!ppc_ld32(PPC_DISP(r31,48)))combat(82);
+// 82544708 lwz r11, 0(r20)

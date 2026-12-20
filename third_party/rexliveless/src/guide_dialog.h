@@ -40,6 +40,7 @@ class GuideDialog final : public rex::ui::DialogBase {
   GuideDialog(rex::ui::IUISystem& ui, Config config);
   ~GuideDialog() override;
   bool Draw(ImGuiIO& io) override;
+  void CheckIdle(bool activity, bool paused);
   // The Guide, its sign-in screen or the on-screen keyboard is up (or the
   // buttons that closed it are still held).
   bool input_held() const {
@@ -143,6 +144,7 @@ class GuideDialog final : public rex::ui::DialogBase {
 
   // guide_account.cpp ---------------------------------------------------------
   void SignInHomeRows(std::vector<Row>& rows, Page& page);
+  void LanServerRow(std::vector<Row>& rows);
   void StartCreate();
   void StartSignIn();
   void AskGamertag(const std::string& title, std::function<void(std::string)> next);
@@ -347,7 +349,9 @@ class GuideDialog final : public rex::ui::DialogBase {
   bool drain_ = false;
   bool started_ = false;
   bool activated_ = false;
+  bool multiplayer_active_ = false;
   bool pad_ = false;
+  PadStyle pad_style_;
   bool sounds_ = true;
   bool popups_ = true;
   bool dark_mode_ = false;
@@ -403,6 +407,8 @@ class GuideDialog final : public rex::ui::DialogBase {
   };
   std::map<std::string, GamerpicTexture> game_gamerpic_textures_;
   bool was_signed_in_[live::kMaxUsers] = {};
+  live::SigninChange pending_idle_ = live::SigninChange::Profile;
+  bool idle_close_pending_ = false;
   ImVec2 display_{};
   std::atomic<bool> toggle_requested_{false};
 

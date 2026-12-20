@@ -244,6 +244,7 @@ void GuideDialog::DrawHeader(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float a) {
 }
 
 void GuideDialog::DrawLegend(ImDrawList* dl, ImVec2 pos, float a) {
+  if (keyboard_.active()) return; // Text entry draws its own device-specific hints.
   std::vector<LegendHint> hints = {{'A', "Enter", "Select"}, {'B', "Esc", Stack().size() > 1 ? "Back" : "Close"}};
   if (screen_ == Screen::kGuide && Current().kind == PageKind::kHome && backend_->signed_in()) {
     hints.push_back({'X', "X", "Sign Out"});
@@ -259,7 +260,9 @@ void GuideDialog::DrawLegend(ImDrawList* dl, ImVec2 pos, float a) {
   if (screen_ == Screen::kGuide) {
     // The app's key binds take Q / E when it has a keyboard pad (its bumper
     // keys switch then, like a pad's).
-    const char* switch_label = pad_ ? "LB / RB  Switch"
+    const char* shoulders = pad_style_.family == PadFamily::kPlayStation ? "L1 / R1  Switch"
+                          : pad_style_.family == PadFamily::kSwitch ? "L / R  Switch" : "LB / RB  Switch";
+    const char* switch_label = pad_ ? shoulders
                                : Input::KeyboardPlayer() >= 0 ? "PgUp / PgDn  Switch"
                                                               : "Q / E  Switch";
     Caps(dl, Semibold(), Px(14), ImVec2(x, pos.y - Px(8)), WithAlpha(color::kTextDim, a), switch_label, Px(1.2f));
@@ -271,7 +274,14 @@ float GuideDialog::DrawHints(ImDrawList* dl, ImVec2 pos, const std::vector<Legen
   const float y = pos.y;
   for (const LegendHint& h : hints) {
     if (pad_) {
-      FaceButton(dl, ImVec2(x + Px(12), y), Px(12), h.button);
+      const auto icon = GuideFaceIcon(pad_style_, h.button);
+      const auto texture = icon.empty() ? ImTextureID{} : textures_.KeyIcon(icon);
+      if (texture) {
+        dl->AddImage(texture, ImVec2(x, y - Px(12)), ImVec2(x + Px(24), y + Px(12)),
+                     ImVec2(0, 0), ImVec2(1, 1), WithAlpha(color::kWhite, a));
+      } else {
+        FaceButton(dl, ImVec2(x + Px(12), y), Px(12), h.button);
+      }
       x += Px(30);
     } else {
       const ImVec2 ks = Measure(Semibold(), Px(14), h.key);
@@ -304,7 +314,7 @@ void GuideDialog::DrawSignIn(ImDrawList* dl, float a) {
   if (signin_stack_.size() == 1) {
     Text(dl, Light(), Px(34), ImVec2(l0.x + Px(14), l0.y), WithAlpha(color::kText, a), "RexLiveless");
     Text(dl, Regular(), Px(19), ImVec2(l0.x + Px(16), l0.y + Px(44)), WithAlpha(color::kTextDim, a),
-         "Sign in to play online, add friends and send crates.");
+         "Use a RexLiveless profile. Never enter a Microsoft password.");
     DrawList(dl, ImVec2(l0.x, l0.y + Px(84)), l1, a);
   } else {
     DrawList(dl, l0, l1, a);
@@ -322,6 +332,7 @@ void GuideDialog::DrawDisclaimer(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float a) 
 }
 
 void GuideDialog::DrawServerWarning(ImDrawList* dl) {
+  if (!multiplayer_active_) return;
   // Keep custom servers and local fixtures visibly distinct from the public service.
   const std::string server = backend_->unofficial_server();
   if (server.empty()) return;

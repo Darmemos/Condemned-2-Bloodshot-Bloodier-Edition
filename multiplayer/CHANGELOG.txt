@@ -1,0 +1,10 @@
+Bloodshot MP v1.0.0 | Windows 0.4.4 US
+
+- Updated multiplayer for Bloodier Edition 0.4.4.
+- Shows MP v1.0.0 in multiplayer menus and lobbies.
+- Removes the orange local server banner during normal online play.
+- Keeps the previous network, guard, 60 FPS and lobby fixes.
+- Keeps the kick, toe stomp, axe, sledgehammer and hand adjustments.
+- Reuses installed game data and preserves multiplayer profiles.
+- Optional local combat logs are still available through Play Multiplayer.cmd.
+  See Multiplayer\README.txt for details.

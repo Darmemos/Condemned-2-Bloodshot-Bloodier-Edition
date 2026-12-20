@@ -9,6 +9,7 @@
 
 #include "file_picker.h"
 #include "guide_dialog.h"
+#include "live_sessions.h"
 #include "live.h"
 #include "photo.h"
 
@@ -39,17 +40,38 @@ void OnPhotoChosen(std::optional<std::filesystem::path> file, std::string error)
 
 }  // namespace
 
+void GuideDialog::LanServerRow(std::vector<Row>& rows) {
+  if (!backend_->lan_picker()) return;
+  auto address = backend_->lan_address();
+  rows.push_back({.label = address.empty() ? "Enter LAN Server Address" : "LAN Server  " + address,
+                  .activate = [this, address] {
+    if (backend_->signed_in() || sessions::HasActiveSession()) {
+      ShowMessage({"LAN Server", "Leave the lobby and sign out in the Guide before changing servers.", {"OK"}});
+      return;
+    }
+    OpenKeyboard({"LAN Server", "Trusted network only. Enter an IPv4 address, e.g. 192.168.1.25 or 192.168.1.25:51428.",
+                  address, false, 21, [this](std::optional<std::string> value) {
+      if (!value) return;
+      auto error = backend_->SetLanAddress(*value);
+      if (!error.empty()) ShowMessage({"LAN Server", error, {"OK"}});
+    }});
+  }});
+}
+
 void GuideDialog::SignInHomeRows(std::vector<Row>& rows, Page&) {
-  const bool in = backend_->signed_in();
-  const std::string remembered = backend_->remembered_gamertag();
-  if (!remembered.empty()) {
-    rows.push_back({.label = remembered, .sub = "Sign in", .gamerpic = backend_->remembered_gamerpic(), .activate = [this] {
-                      Busy("Signing in...");
-                      backend_->SignInRemembered([this](const Result& r) { SignInDone(r); });
-                    }});
+  if (!multiplayer_active_) {
+    rows.push_back({.label = "Close", .sub = "Open Multiplayer to sign in.", .activate = [this] { Close(); }});
+    return;
   }
-  rows.push_back({.label = "Create New Profile", .glyph = Glyph::kAddPerson, .activate = [this] { StartCreate(); }});
-  rows.push_back({.label = "Sign In With Existing Profile", .glyph = Glyph::kPeople, .activate = [this] { StartSignIn(); }});
+  const auto name = backend_->remembered_gamertag();
+  if (!name.empty()) {
+    rows.push_back({.label = name, .sub = "Sign in with saved RexLiveless session", .activate = [this] {
+      Busy("Checking RexLiveless session...");
+      backend_->SignInRemembered([this](const Result& r) { SignInDone(r); });
+    }});
+  }
+  rows.push_back({.label = "Sign In With Existing Profile", .sub = "RexLiveless - saved for this Windows user", .glyph = Glyph::kPeople, .activate = [this] { StartSignIn(); }});
+  rows.push_back({.label = "Create New Profile", .sub = "Register on rexliveless.xyz", .glyph = Glyph::kAddPerson, .activate = [this] { StartCreate(); }});
   rows.push_back({.label = "Play Offline", .activate = [this] { Close(); }});
 }
 
@@ -71,7 +93,7 @@ void GuideDialog::StartCreate() {
 
 void GuideDialog::StartSignIn() {
   AskGamertag("Sign In", [this](std::string gamertag) {
-    OpenKeyboard({"Password", "Enter the password for " + gamertag + ".", "", true, 64,
+    OpenKeyboard({"Password", "RexLiveless password for " + gamertag + ".", "", true, 64,
                     [this, gamertag](std::optional<std::string> password) {
                       if (!password) return;
                       Busy("Signing in...");
@@ -99,7 +121,7 @@ void GuideDialog::ChooseGamerpic(int index) {
   if (Current().arg == "signup" && !backend_->signed_in()) {
     Busy("Creating your profile...");
     backend_->CreateAccount(pending_gamertag_, pending_password_, gamerpic, [this](const Result& r) {
-      if (r.ok) pending_password_.clear();
+      pending_password_.clear();
       SignInDone(r);
     });
   } else {
@@ -116,17 +138,7 @@ void GuideDialog::ChangeGamerpicRows(std::vector<Row>& rows, Page& page) {
   rows.push_back({.label = "RexLiveless Gamerpics", .activate = [this, arg] {
                     Push({PageKind::kGamerpics, "RexLiveless Gamerpics", arg});
                   }});
-  // Both need the account: signing up makes it first (with the first
-  // gamerpic until another is picked).
-  rows.push_back({.label = "Gamerpic Database", .sub = "From xboxgamer.pics", .activate = [this] {
-                    WithProfile([this] { Push({PageKind::kGamerpicGames, "Gamerpic Database", ""}); });
-                  }});
-  rows.push_back({.label = "Upload Custom", .detail = "256 x 256", .activate = [this] {
-                    WithProfile([this] {
-                      ChoosePhoto();
-                      BackToProfile();  // the upload finishes on its own (PumpPhotoPicks)
-                    });
-                  }});
+
 }
 
 // Runs `next` once there's an account: signing up, it's made here first.

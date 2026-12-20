@@ -8,6 +8,7 @@ import argparse
 import copy
 import json
 import os
+import socket
 from pathlib import Path
 import subprocess
 import threading
@@ -189,7 +190,15 @@ def main():
     thread.start()
     clients = []
     streams = []
+    busy = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
+        # Simulate another app occupying just the third port of a slot.
+        for port in range(1002, 1082, 10):
+            try:
+                busy.bind(("127.0.0.1", port))
+                break
+            except OSError:
+                continue
         for role in ("host", "joiner"):
             log = (directory / (role + ".log")).open("w", encoding="utf-8")
             streams.append(log)
@@ -220,6 +229,7 @@ def main():
         print("FAIL:", error, flush=True)
         return 1
     finally:
+        busy.close()
         for process in clients:
             if process.poll() is None:
                 process.terminate()
