@@ -58,6 +58,7 @@ class IntegrationTests(unittest.TestCase):
         service = backend.Backend.__new__(backend.Backend)
         service.root = ROOT
         service.runtime_root = ROOT
+        service.organized = False
         service.runtime_path = "Condemned2.exe"
         locked = []
         @contextlib.contextmanager

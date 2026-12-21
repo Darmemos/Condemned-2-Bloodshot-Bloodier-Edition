@@ -259,6 +259,7 @@ struct Toast {
   std::optional<ui::Glyph> glyph;
   std::string line1, line2;
   int ring_player = -1;  // a sign-in: the Ring of Light around the picture, this player lit
+  std::optional<uint32_t> achievement_image;  // title SPA image id, independent of the award id
   float t = 0.0f;
 };
 

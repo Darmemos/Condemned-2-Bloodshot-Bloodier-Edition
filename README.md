@@ -2,24 +2,26 @@
 
 An unofficial native PC recompilation of **Condemned 2: Bloodshot**, built with [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp). Bloodier Edition brings mouse and keyboard controls, PC settings, and a portable launcher to the original game.
 
-**[Downloads](#downloads)** · **[Installation](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[0.4.4 release notes](docs/RELEASE_NOTES_0.4.4.md)** · **[Report a bug](https://github.com/linkssy2/Condemned-2-Bloodshot-Bloodier-Edition/issues)**
+**[Downloads](#downloads)** · **[Installation](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[0.4.5 release notes](docs/RELEASE_NOTES_0.4.5.md)** · **[Report a bug](https://github.com/linkssy2/Condemned-2-Bloodshot-Bloodier-Edition/issues)**
 
 ![Bloodier Edition launcher with the game's menu artwork and integrated edition title](docs/images/launcher.png)
 
 > [!IMPORTANT]
-> **Version 0.4.4 is an early build. Expect bugs.** Selected scenes and features have been tested; a complete campaign playthrough and broad hardware testing are still outstanding. Back up your saves before trying a new build. HDR, native Linux and ultrawide support are experimental; Steam Deck has not been verified on hardware.
+> **Version 0.4.5 is an early build. Expect bugs.** Selected scenes and features have been tested; a complete campaign playthrough and broad hardware testing are still outstanding. Back up your saves before trying a new build. HDR, native Linux and ultrawide support are experimental; Steam Deck has not been verified on hardware.
 
-## New in 0.4.4
+## New in 0.4.5
 
-You can now move the mouse while Detective Mode shows evidence choices. Use W and S to change the highlighted answer and E to select it. During a single-player mission, open **Pause → Options → Cheats** for nine campaign-only options. Back up your save before using inventory grants. See the [0.4.4 release notes](docs/RELEASE_NOTES_0.4.4.md) for details.
+Use one **Play** button for campaign and multiplayer. On Windows, select **Multiplayer** and press **Home** or **F10** to sign in to RexLiveless for friends, messages, game invites, achievement sync and leaderboards. The community relay handles matchmaking and gameplay. Choose **Xbox LIVE → Player Match** to host or join. To invite a friend, use the same community room and leave a public slot open. Leaving multiplayer restores the local profile and campaign settings. Read the [multiplayer guide](multiplayer/README.md) for account, privacy and connection details.
+
+The achievement notification now includes an animated badge and chime on both platforms. Linux retains its existing multiplayer implementation.
 
 > [!IMPORTANT]
-> **Use the manual upgrade steps for locally supplied 0.4.4 packages.** Public 0.4.1 also requires a manual update because its updater rejects `recomplauncher.json` before replacing anything. A 0.4.2 launcher can offer a later compatible release after it is published. Follow the [same-folder upgrade guide](docs/INSTALL.md#upgrading-to-044) to keep installed game data, saves and settings.
+> **Use the manual upgrade steps for locally supplied 0.4.5 packages.** Public 0.4.1 also requires a manual update because its updater rejects `recomplauncher.json` before replacing anything. A 0.4.2 launcher can offer a later compatible release after it is published. Follow the [same-folder upgrade guide](docs/INSTALL.md#upgrading-to-045) to keep installed game data, saves and settings.
 
 ## Included from 0.3
 
 - **RexLiveless Guide:** an Xbox 360-style Guide connects account, profile and online-service pages to the existing PC runtime. Xbox Live and Instant Action become available only while an online account is signed in and connected; offline profiles and saves keep their existing identity.
-- **Player Match matchmaking:** two Windows game instances found and joined a match through Instant Action, shared their Ready state and entered Burnback Alley gameplay against a local mock directory. Internet play, production services, ranked matches and voice chat remain unverified.
+- **Player Match matchmaking:** two Windows game instances found and joined a match through Instant Action, shared their Ready state and entered Burnback Alley gameplay against a local mock directory. Windows 0.4.5 also passed two-client Custom Match and Quick Match tests through the public relay. Ranked play and voice chat remain unverified.
 - **Ragdoll Changes toggle:** **Graphics > Quality > Ragdoll Changes** enables or disables the added ragdoll behavior. It defaults to **On** and is saved with your settings.
 - **Ambience loops:** corrected playback of whole-buffer loops so pending decoded samples finish before the sound repeats. The existing FFmpeg decoder remains in use.
 - **Faster runtime-update preparation:** setup verifies and reuses installed game data, then rebuilds shaders and game code. Unchanged game data does not need to be extracted again.
@@ -28,7 +30,7 @@ You can now move the mouse while Detective Mode shows evidence choices. Use W an
 - **PlayStation and Nintendo Switch prompts:** new textured button artwork follows the original Xbox 360 style across supported menus, tutorials, investigations, camera and GPS prompts. The active supported controller selects its prompt family; using mouse or keyboard restores the bound PC prompts.
 - **Controller detection:** supported PS3/PS4/PS5 and Switch Pro/Joy-Con devices use their corresponding symbols after controller input. Unknown controllers and remappers exposing an Xbox controller retain Xbox prompts. Button positions stay consistent; Switch labels follow Nintendo's layout.
 - **Investigation input:** notebook replacement choices follow their native selection route, and opening a native menu releases investigation input.
-- **Offline menu access for testing:** Bloodshot Fight Club and **Multiplayer > System Link** can be opened, retaining native locked-content rules. Their Select, Back, Refresh and Match Settings actions use the shared active-device prompts. Native System Link networking and gameplay remain unverified.
+- **Offline menu access for testing:** Bloodshot Fight Club and **Multiplayer > System Link** can be opened, retaining native locked-content rules. Their Select, Back, Refresh and Match Settings actions use the shared active-device prompts. Two Windows clients have played System Link together on the same PC.
 
 The [0.2.1 changes](docs/RELEASE_NOTES_0.2.1.md), including launcher update installation, optional ambient occlusion (now FidelityFX CACAO), experimental HDR and hidden cursors during FMVs, remain included. AO and HDR still default to **Off**. The earlier gamma, Spanish text/subtitle and installation-cleanup fixes are retained. See the [0.3 release notes](docs/RELEASE_NOTES_0.3.md) for validation limits and follow the [upgrade instructions](docs/INSTALL.md#upgrading-to-03) for an existing installation.
 
@@ -59,15 +61,15 @@ Open the [GitHub releases page](https://github.com/linkssy2/Condemned-2-Bloodsho
 
 | Package | Use |
 | --- | --- |
-| **Condemned2-BloodierEdition-0.4.4-Windows.zip** | Windows launcher, runtime, and bundled setup tools. |
-| **Condemned2-BloodierEdition-0.4.4-Linux-experimental.tar.gz** | Experimental native Linux launcher and runtime. |
-| **Condemned2-BloodierEdition-0.4.4-Source.zip** | Project source, the patched SDK, build instructions, and tests. For development. |
+| **Condemned2-BloodierEdition-0.4.5-Windows.zip** | Windows launcher, runtime, and bundled setup tools. |
+| **Condemned2-BloodierEdition-0.4.5-Linux-experimental.tar.gz** | Experimental native Linux launcher and runtime. |
+| **Condemned2-BloodierEdition-0.4.5-Source.zip** | Project source, the patched SDK, build instructions, and tests. For development. |
 
 The package set includes **SHA256SUMS.txt** for checking downloads. The source ZIP is not a playable installation. The releases page lists published builds; locally prepared packages are not offered by **Check for updates**.
 
 ## Getting started
 
-The steps below are for a **first installation**. To apply a 0.4.4 package manually, close the game and launcher, back up saves/settings, and merge the matching platform package's **contents into the same folder**, replacing matching package files. Keep **assets**, installation state, saves and settings; do not nest the archive's versioned folder or delete the existing installation. Open the updated launcher and choose **Prepare game**. See the [full upgrade steps](docs/INSTALL.md#upgrading-to-044).
+The steps below are for a **first installation**. To apply a 0.4.5 package manually, close the game and launcher, back up saves/settings, and merge the matching platform package's **contents into the same folder**, replacing matching package files. Keep **assets**, installation state, saves and settings; do not nest the archive's versioned folder or delete the existing installation. Open the updated launcher and choose **Prepare game**. See the [full upgrade steps](docs/INSTALL.md#upgrading-to-045).
 
 ### Windows
 
@@ -95,8 +97,8 @@ The package includes presentation artwork, fonts, and icons. It does **not** inc
 
 | Platform | Status |
 | --- | --- |
-| Windows 10/11 x64 | Primary 0.4.4 target; Direct3D 12 default, Direct3D 11 and Vulkan options |
-| Native Linux x86-64 | Experimental 0.4.4 build; separate native package |
+| Windows 10/11 x64 | Primary 0.4.5 target; Direct3D 12 default, Direct3D 11 and Vulkan options |
+| Native Linux x86-64 | Experimental 0.4.5 build; separate native package |
 | Steam Deck | Not yet validated on the device |
 
 The native Linux build uses SDL, FAudio and Vulkan through vkd3d. In a Preston Hotel test under WSL, the flashlight shadow setting worked at 720p on Mesa 25.2.8 software Vulkan. Mesa 23.2.1 showed a translucent hand and bright sleeve. Hardware Vulkan gameplay, Linux multiplayer, HDR, physical controllers and Steam Deck support remain unverified. Read the [Linux status and requirements](linux/README.md).

@@ -66,6 +66,7 @@ namespace Condemned2 {
             var properties=new List<DependencyProperty>();
             if(node is TextBlock) properties.Add(TextBlock.TextProperty);
             if(node is ContentControl) properties.Add(ContentControl.ContentProperty);
+            if(node is Button) properties.Add(AutomationProperties.HelpTextProperty);
             if(node is FrameworkElement) { properties.Add(FrameworkElement.ToolTipProperty); properties.Add(AutomationProperties.NameProperty); }
             foreach(var property in properties) {
                 var caption=new Caption{Property=property,Source=node.GetValue(property)};list.Add(caption);

@@ -1,6 +1,11 @@
 """Windows package configuration checks; all writes use isolated temporary folders."""
+import asyncio
+import hashlib
 import importlib.util
+import json
+import os
 from pathlib import Path
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -27,6 +32,64 @@ class PackageConfigurationTests(unittest.TestCase):
 
     def write(self, name, text):
         (self.config / name).write_text(text, encoding="utf-8")
+
+    def test_multiplayer_package_uses_local_edits(self):
+        (self.compiler / "Arch02.dll").write_bytes(b"fixture decoder")
+        packager.include_multiplayer(self.output, self.compiler)
+        folder = self.output / "support/payload/multiplayer"
+        for name in ("overlays.py", "overlay_edits.json", "Arch02.dll", "moves.json", "hands.json"):
+            self.assertTrue((folder / name).is_file(), name)
+        self.assertFalse(any(p.suffix in {".ranges", ".patch"} for p in folder.rglob("*")))
+
+    def test_matchmaking_log_requires_diagnostic_launch(self):
+        self.enterContext(mock.patch.dict(sys.modules))
+        paths = [str(packager.ROOT / name) for name in ("multiplayer", "launcher")]
+        self.enterContext(mock.patch.object(sys, "path", [*paths, *sys.path]))
+        from adapter import Adapter
+
+        async def publish():
+            client = Adapter(self.root, self.root, None)
+            client.client = mock.Mock(token="fixture", api=mock.AsyncMock(return_value=(200, {})))
+            listing = {"id": "abcdef0123456789", "slots_public": 2, "filled_public": 1}
+            result = await client.api("POST", "/api/sessions", listing, "Bearer fixture")
+            self.assertEqual(result, (200, {}))
+            self.assertEqual(client.last_listing, listing["id"].upper())
+
+        log = self.root / "matchmaking.txt"
+        with mock.patch.dict(os.environ, {"C2_MATCH_NETWORK": "1"}):
+            os.environ.pop("C2_DIAGNOSTICS", None)
+            asyncio.run(publish())
+            self.assertFalse(log.exists())
+            os.environ["C2_DIAGNOSTICS"] = "1"
+            asyncio.run(publish())
+            self.assertIn("Publish 200 public slots used 1/2", log.read_text())
+            before = log.read_bytes()
+            os.environ["C2_DIAGNOSTICS"] = "0"
+            asyncio.run(publish())
+            self.assertEqual(log.read_bytes(), before)
+
+    def test_generated_overlays_match_mp_v1(self):
+        root = packager.ROOT
+        build = root / "out/build/multiplayer/native"
+        if not (build / "Arch02.dll").is_file() or not all(
+                (root / "assets" / f"Layer0{i}.Arch02").is_file() for i in (1, 2)):
+            self.skipTest("Requires the Windows decoder and local US game archives")
+        folder = root / "multiplayer"
+        spec = importlib.util.spec_from_file_location("overlays", folder / "overlays.py")
+        overlays = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(overlays)
+        # Windows locks loaded DLLs until exit. Use the built decoder in place.
+        decoder = overlays.ctypes.CDLL(str(build / "Arch02.dll"))
+        self.enterContext(mock.patch.object(overlays.ctypes, "CDLL", return_value=decoder))
+        for index, name in enumerate(("moves", "hands"), 1):
+            source = root / "assets" / f"Layer0{index}.Arch02"
+            expected = json.loads((folder / (name + ".json")).read_bytes())
+            with source.open("rb") as stream:
+                self.assertEqual(hashlib.file_digest(stream, "sha256").hexdigest(), expected["source"])
+            result = overlays.generate(name, source, lambda: None)
+            self.assertEqual(hashlib.sha256(result).hexdigest(), expected["patch"])
+        with self.assertRaisesRegex(ValueError, "Truncated"):
+            overlays.generate("moves", folder / "moves.json", lambda: None)
 
     def test_copy_contains_only_selected_image_closure_and_exact_overrides(self):
         self.write("diagnostic.toml", '[xex]\nlibrary = "Condemned2.dll"\n')

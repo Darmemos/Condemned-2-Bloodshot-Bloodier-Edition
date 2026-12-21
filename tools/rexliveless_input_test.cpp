@@ -29,6 +29,7 @@ bool SettingsMessage(void*, uint32_t message, uintptr_t key, intptr_t flags, int
 }
 void DrawSettingsMenu(double) {}
 void SetGuideInputOpen(bool) {}
+input::PadFamily ControllerPromptFamily(input::PadFamily family) { return family; }
 void SetPcSettingsSuspended(bool) {}
 void KeyboardPad(int, input::Pad&) {}
 }

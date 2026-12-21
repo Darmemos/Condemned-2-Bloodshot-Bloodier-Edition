@@ -23,7 +23,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Condemned 2 Bloodshot: Bloodier Edition")]
 [assembly: AssemblyProduct("Condemned 2 Bloodshot: Bloodier Edition")]
-[assembly: AssemblyVersion("0.4.4.0")]
+[assembly: AssemblyVersion("0.4.5.0")]
 
 namespace Condemned2
 {
@@ -430,7 +430,7 @@ namespace Condemned2
             RefreshControls();
             Get<Button>("ReleaseButton").Visibility = Visibility.Collapsed;
             Get<Button>("InstallUpdateButton").Visibility = Visibility.Collapsed;
-            Get<TextBlock>("UpdateStatus").Text = "Version 0.4.4 — checking GitHub releases…";
+            Get<TextBlock>("UpdateStatus").Text = "Version 0.4.5 — checking GitHub releases…";
             try { ApplyUpdateResult(await Task.Run(delegate { return ReadUpdateResult(UpdateWorker(root)); })); }
             catch (Exception ex) {
                 if (!(ex is IOException || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is ArgumentException)) throw;
@@ -610,7 +610,10 @@ namespace Condemned2
             Get<Button>("PrimaryButton").Content = busy ? (operation == "install-update" ? "Updating…" : operation == "launch" ? "Starting game…" : "Preparing…") : ready ? "Play" : error == null ? "Prepare game" : "Try again";
             AutomationProperties.SetName(Get<Button>("PrimaryButton"), ready ? "Play Condemned 2" : "Prepare game");
             Get<TextBlock>("StatusLabel").Text = busy ? "IN PROGRESS" : error != null ? "ATTENTION" : ready ? "READY" : "NOT PREPARED";
-            Get<TextBlock>("ActionHint").Text = busy ? "Progress is reported by the current preparation stage." : ready ? "Launches your prepared copy." : "Prepared files stay in this portable folder.";
+            bool community = ready && !busy && File.Exists(System.IO.Path.Combine(root, "support", "payload", "multiplayer", "start.py"));
+            const string communityHint = "Select Multiplayer in game, then press Home or F10 to sign in through the Guide. The relay sees your IP and gamertag.";
+            Get<TextBlock>("ActionHint").Text = busy ? "Progress is reported by the current preparation stage." : community ? communityHint : ready ? "Launches your prepared copy." : "Prepared files stay in this portable folder.";
+            AutomationProperties.SetHelpText(Get<Button>("PrimaryButton"), community ? communityHint : "");
             Animate();
         }
 

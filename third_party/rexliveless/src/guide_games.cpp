@@ -46,7 +46,7 @@ void GuideDialog::AchievementsRows(std::vector<Row>& rows, Page&) {
                     .sub = unlocked || a.locked_description.empty() ? a.description
                                                                        : a.locked_description,
                     .detail = std::to_string(a.gamerscore) + " G",
-                    .icon = AchievementIcon(a),
+                    .icon = AchievementIcon(a.image),
                     .icon_dim = !unlocked});
   }
   if (rows.empty()) rows.push_back({.label = "This game has no achievements", .disabled = true});
@@ -202,7 +202,7 @@ void GuideDialog::PlayerGameRows(std::vector<Row>& rows, Page& page) {
   for (const AchievementRecord& a : f.value.achievements) {
     Row row{.label = a.label, .sub = "Unlocked " + TimeAgo(a.unlocked), .detail = std::to_string(a.gamerscore) + " G"};
     if (auto it = local.find(a.id); it != local.end()) {
-      row.icon = AchievementIcon(it->second);
+      row.icon = AchievementIcon(it->second.image);
       if (!it->second.description.empty()) row.sub = it->second.description;
     } else if (a.icon) {
       // From the server (an admin's Guide gave it the game's icons).
@@ -277,8 +277,8 @@ void GuideDialog::WatchAchievements() {
     const auto prior = achievement_seen_.find(a.id);
     if (!baseline && prior != achievement_seen_.end() && !prior->second && a.unlocked) {
       Toast t;
-      t.icon = AchievementIcon(a);
-      if (!t.icon) t.glyph = Glyph::kTrophy;
+      // Upload only when the notification reaches the front of the queue.
+      t.achievement_image = a.image;
       t.line1 = "Achievement unlocked";
       t.line2 = std::to_string(a.gamerscore) + "G - " + a.name;
       ShowToast(std::move(t));
@@ -320,15 +320,17 @@ void GuideDialog::ReportTitle() {
   player1->ReportAchievements(title_id, unlocked);
 }
 
-ImTextureID GuideDialog::AchievementIcon(const xam::Achievement& info) {
+ImTextureID GuideDialog::AchievementIcon(uint32_t image, bool retry) {
   const auto title = guest::RunningTitleId();
   if (!title) return 0;
-  const uint64_t key = uint64_t(title) << 32 | info.id;
-  if (auto it = achievement_icons_.find(key); it != achievement_icons_.end()) return it->second;
-  const auto file = xam::AchievementImage(info.image);
-  const ImTextureID icon = file.empty() ? ImTextureID(0)
-      : textures_.Picture("achievement:" + std::to_string(key), file);
-  return achievement_icons_[key] = icon;
+  const uint64_t key = uint64_t(title) << 32 | image;
+  const auto it = achievement_icons_.find(key);
+  if (it != achievement_icons_.end() && (it->second || !retry)) return it->second;
+  const auto name = "achievement:" + std::to_string(key);
+  // The texture cache also remembers failed uploads. Only evict a failed entry.
+  if (it != achievement_icons_.end()) textures_.Drop(name);
+  const auto file = xam::AchievementImage(image);
+  return achievement_icons_[key] = file.empty() ? ImTextureID(0) : textures_.Picture(name, file);
 }
 
 // Another player's achievement in a game the server has its icon for.

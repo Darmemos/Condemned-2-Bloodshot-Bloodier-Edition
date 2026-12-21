@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import secrets
 import shutil
 import signal
 import stat
@@ -44,7 +45,7 @@ CODE_FILES = (GAME_CODE, "compiler/work/Condemned2/built.txt",
 def child_environment(root):
     """Keep native launches free of inherited test modes and launcher libraries."""
     env = {key: value for key, value in os.environ.items()
-           if not key.upper().startswith(("XEX_TRACE", "C2_"))
+           if not key.upper().startswith(("XEX_TRACE", "C2_", "BLOODSHOT_"))
            and key.upper() not in {"XEX_PERF", "XEX_CAPTURE_DIR", "REXLIVELESS_MOCK",
                                    "REXLIVELESS_FORCE_RELAY", "REXGLUE_GUIDE_DATA"}}
     if LINUX:
@@ -1630,6 +1631,9 @@ class Backend:
         try:
             with self.code_transaction(stage, relative, scratch=scratch):
                 self.run_helper([runtime, "--prepare-only", "--assets", stage], "compiling", log)
+                if folder := self.community_payload():
+                    self.run_helper([sys.executable, "-I", "-S", "-B", folder / "start.py", "prepare"],
+                                    "compiling", log)
                 code = inside(self.root, self.game_code_path)
                 require(code.is_file() and code.stat().st_size > 0, "Game code preparation is incomplete.")
                 if LINUX:
@@ -1643,6 +1647,8 @@ class Backend:
                             f"Installed file failed verification: {item['path']}. " +
                             ("Reinstall from your ISO or extracted folder to repair game data." if reuse else "Retry to replace its staged copy."))
                     item["mtime_ns"] = target.stat().st_mtime_ns
+                if folder:
+                    self.community_overlays(folder, stage)
                 prepared = [dict(path=str(path.relative_to(self.root)).replace("\\", "/"), size=path.stat().st_size,
                                  sha256=file_hash(path, self.cancelled)) for path in (runtime, code)]
                 prepared.append(dict(path=self.cache_path, size=shader_cache.stat().st_size, sha256=file_hash(shader_cache, self.cancelled)))
@@ -1665,6 +1671,65 @@ class Backend:
             raise
         return dict(ready=True, message=self.cleanup_message("Installation complete. Ready to play."))
 
+    def community_payload(self):
+        if not self.organized:
+            return None
+        folder = inside(self.root, "support/payload/multiplayer")
+        manifest_path = inside(self.root, "support/package-manifest.json")
+        if not folder.exists() and not manifest_path.exists():
+            return None
+        manifest = read_json(manifest_path)
+        checked = set()
+        for item in manifest["files"]:
+            if item["path"].startswith("support/payload/multiplayer/"):
+                require(folder.is_dir(), "Missing multiplayer folder. Restore the package and retry.")
+                path = inside(self.root, item["path"])
+                require(verify_file(path, item["sha256"], self.cancelled),
+                        f"Damaged multiplayer file: {path.name}. Restore the package and retry.")
+                checked.add(path)
+        if not checked and not folder.exists():
+            return None
+        for name in ("start.py", "gameplay.py", "overlays.py", "overlay_edits.json",
+                     "moves.json", "hands.json", "Arch02.dll"):
+            require(folder / name in checked, "Incomplete multiplayer package. Restore the package and retry.")
+        return folder
+
+    def community_overlays(self, folder, game):
+        # Only called under the setup lock after verifying the installed archives.
+        cache = inside(self.state, "multiplayer")
+        generator = None
+        pending = []
+        with ExitStack() as cleanup:
+            for name, archive in (("moves", "Layer01.Arch02"), ("hands", "Layer02.Arch02")):
+                spec = read_json(inside(folder, name + ".json"))
+                expected = spec.get("patch", "")
+                require(spec.get("source") == self.expected[archive.casefold()]["sha256"] and
+                        re.fullmatch("[0-9a-f]{64}", expected), f"Invalid multiplayer specification for {archive}.")
+                target = inside(cache, name + ".ranges")
+                if target.exists() and verify_file(target, expected, self.cancelled):
+                    continue
+                self.progress("compiling", f"Preparing multiplayer data from {archive}", force=True)
+                if generator is None:
+                    generator = module("c2_overlays", inside(folder, "overlays.py"))
+                    cache.mkdir(exist_ok=True)
+                data = generator.generate(name, inside(game, archive), self.cancelled)
+                require(hashlib.sha256(data).hexdigest() == expected,
+                        f"Generated multiplayer data failed verification: {name}.")
+                temporary = inside(cache, name + ".tmp-" + uuid.uuid4().hex)
+                with temporary.open("xb") as stream:
+                    cleanup.callback(temporary.unlink, missing_ok=True)
+                    stream.write(data)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                require(verify_file(temporary, expected, self.cancelled),
+                        f"Multiplayer data failed readback verification: {name}.")
+                pending.append((temporary, target))
+            # Validate both results before publishing any repaired cache file.
+            self.cancelled()
+            for temporary, target in pending:
+                os.replace(no_links(temporary), no_links(target))
+        return cache
+
     def launch(self, diagnostics=False, wait=False):
         with self.lock():
             result = self.install_state(deep=True)
@@ -1674,6 +1739,18 @@ class Backend:
             self.cancelled()
             message = self.cleanup_message("Diagnostic run started. Logs are in the launcher's diagnostics folder." if diagnostics else "Game started.")
             env = child_environment(self.root)
+            if folder := self.community_payload():
+                guide = inside(self.root, "Multiplayer/Integrated/rex-profile")
+                binding = inside(self.root, "Multiplayer/GuideKey.txt")
+                key = "Home"
+                if binding.is_file() and binding.stat().st_size <= 1024:
+                    value = binding.read_text(encoding="utf-8-sig", errors="replace").split("#", 1)[0].strip()
+                    if re.fullmatch(r"Home|End|Insert|PageUp|PageDown|F10|Ctrl\+Shift\+[A-Z]", value, re.I):
+                        key = value
+                overlays = self.community_overlays(folder, inside(self.root, result["game"]))
+                env.update(BLOODSHOT_OVERLAY=str(overlays), BLOODSHOT_GUIDE_DATA=str(guide),
+                           BLOODSHOT_LOGIN_NONCE=secrets.token_urlsafe(32), BLOODSHOT_GUIDE_KEY=key,
+                           C2_LAN_PICKER="1", C2_LAN_CLOCK="1")
             with ExitStack() as streams:
                 output = subprocess.DEVNULL
                 if diagnostics:

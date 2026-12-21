@@ -207,9 +207,13 @@ The data folder holds `account.json` (the remembered sign-in, per server), `pref
 (sounds, pop-ups, mode, theme), and caches of downloaded gamerpics and theme pictures. Players 2-4
 keep their accounts in `player2` to `player4` inside it.
 
-No sounds ship with the Guide. To give it some, put WAVs (48 kHz, 16-bit, stereo) in
-`assets/sounds/` before building: `page_left`, `page_right`, `select`, `open`, `notify`, `move`,
-`back` and `close`, each `.wav`. Any that are missing play nothing.
+This build embeds the synthesized cue in `assets/sounds/achievement.wav`. Each achievement
+pop-up plays it once when Guide Sounds is on. Turning off Notification Pop-ups also disables
+the cue for new unlocks.
+
+For optional Guide sounds, put 48 kHz, 16-bit stereo WAVs in `assets/sounds/` before building.
+The filenames are `page_left.wav`, `page_right.wav`, `select.wav`, `open.wav`, `notify.wav`,
+`move.wav`, `back.wav` and `close.wav`. Missing optional sounds stay silent.
 
 ## Source layout
 

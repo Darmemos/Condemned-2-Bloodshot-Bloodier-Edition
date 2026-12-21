@@ -1,0 +1,18 @@
+@@ 23461 1
+void mpSelectKick(PPCContext& ctx, uint8_t* base, float* charge);
+PPC_FUNC(__imp__sub_823770D0) { mpSelectKick(ctx,base,nullptr); }
+void mpSelectKick(PPCContext& __restrict ctx, uint8_t* base, float* charge) {
+    auto afford = [&](uint32_t playerAction, uint32_t selected) {
+        // Native animation keys 833 high, 834 middle, 835 low.
+        const auto action=ppc_ld32(PPC_DISP(selected,12));
+        const auto owner=ppc_ld32(PPC_DISP(playerAction,4));
+        const auto stats=ppc_ld32(PPC_DISP(owner,192));
+        const float available=ppc_ldf32(PPC_DISP(stats,1444));
+        *charge=action==835 ? 0.20f : 0.25f;
+
+        return available>=*charge;
+    };
+@@ 24977 0
+	if(charge && !afford(r19,r28)) { PPC_BARRIER(); goto loc_82377AB4; }
+@@ 25387 0
+	if(charge && !afford(r19,ppc_ld32(PPC_DISP(r31,0)))) { PPC_BARRIER(); goto loc_82377AB4; }

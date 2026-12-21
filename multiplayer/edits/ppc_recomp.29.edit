@@ -1,0 +1,5 @@
+@@ 0 0
+void combat(unsigned,unsigned=0,unsigned=0,unsigned=0);
+@@ 6035 1
+	combat(32);
+// 824B22F0 addi r5, r11, 3988

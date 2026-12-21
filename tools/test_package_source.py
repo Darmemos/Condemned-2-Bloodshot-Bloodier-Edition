@@ -27,6 +27,9 @@ class SourceExportTests(unittest.TestCase):
             "src/game/input_hooks.cpp", "sdk/cmake/XexRecomp.cmake", "sdk/tools/LLVM-LICENSE.txt",
         }
         for name in names:
+            if name == package.ACHIEVEMENT_CHIME:
+                self.put(name, (package.ROOT / name).read_bytes())
+                continue
             self.put(name, b"presentation\0test" if name in package.PRESENTATION else b"// fixture source\n")
         self.retail = b"known positive-length disc data"
         self.put("launcher/disc_manifest.json", json.dumps({"files": [
@@ -71,7 +74,7 @@ class SourceExportTests(unittest.TestCase):
     def test_missing_required_art_or_license_fails_closed(self):
         for name in ("resources/condemned2.ico", "LICENSE", "sdk/runtime/cpu/freestanding/cstdint",
                      "src/common/shaders/xegtao/LICENSE", "src/common/shaders/cacao/LICENSE", "third_party/rexliveless/src/guest_exports.inc",
-                     "third_party/rexliveless/assets/fonts/OFL.txt", "tests/rexliveless_guest_fixture.h"):
+                     "third_party/rexliveless/assets/fonts/OFL.txt", package.ACHIEVEMENT_CHIME, "tests/rexliveless_guest_fixture.h"):
             path = self.root / name
             original = path.read_bytes()
             path.unlink()
@@ -88,6 +91,12 @@ class SourceExportTests(unittest.TestCase):
         self.assertIn("not an upstream MIT license", manifest["rexliveless"]["license_status"])
         self.assertIn("CC0", entries[package.REX_ROOT + "/assets/keys/mouse_left.png"]["provenance"])
         self.assertEqual(entries[package.REX_ROOT + "/assets/fonts/selawik_regular.ttf"]["category"], "presentation")
+        self.assertEqual(entries[package.ACHIEVEMENT_CHIME]["sha256"], package.ACHIEVEMENT_CHIME_SHA256)
+
+    def test_only_the_reviewed_achievement_chime_can_ship(self):
+        self.put(package.ACHIEVEMENT_CHIME, b"unreviewed replacement")
+        with self.assertRaisesRegex(ValueError, "Unapproved achievement chime"):
+            self.collect()
 
     def test_rexliveless_private_data_and_unreviewed_assets_are_excluded(self):
         excluded = {
@@ -113,7 +122,7 @@ class SourceExportTests(unittest.TestCase):
         for name in ("assets.cpp", "key_icons.cpp"):
             source = (guide / "src" / name).read_text(encoding="utf-8")
             for asset in re.findall(r'#include "([^"]+)\.inc"', source):
-                if not asset.startswith("sounds/"):  # Optional private sound inputs never ship.
+                if not asset.startswith("sounds/") or asset == "sounds/achievement.wav":
                     self.assertIn(package.REX_ROOT + "/assets/" + asset, package.PRESENTATION)
         tests = (package.ROOT / "tools/rexliveless_tests.cmake").read_text(encoding="utf-8")
         for source in re.findall(r"\$\{root\}/((?:tests|tools)/[\w.]+)", tests):

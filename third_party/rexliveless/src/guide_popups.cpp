@@ -54,13 +54,79 @@ void GuideDialog::DrawBusy(ImDrawList* dl) {
   Text(dl, Regular(), Px(26), ImVec2(p0.x + Px(92), (p0.y + p1.y) * 0.5f - ts.y * 0.5f), color::kText, *busy_);
 }
 
+// The badge arrives first. Keep the capsule centred as its left end carries
+// the badge outwards, then fold it back into the badge before it disappears.
+static void DrawAchievementToast(ImDrawList* dl, const Toast& t, ImVec2 display) {
+  const float remaining = kToastTime - t.t;
+  const float appear = Ease(t.t / 0.16f) * Ease(remaining / 0.16f);
+  const float open = Ease((t.t - 0.14f) / 0.36f) * Ease((remaining - 0.12f) / 0.30f);
+  const float label = Ease((t.t - 0.28f) / 0.20f) * Ease((remaining - 0.30f) / 0.12f);
+  const float h = Px(96);
+  const float margin = Px(32);
+  const float max_width = display.x - margin * 2;
+  if (max_width <= h + margin || display.y < h) return;
+  const float text_w = std::max(Measure(Semibold(), Px(29), t.line1).x, Measure(Regular(), Px(26), t.line2).x);
+  const float width = std::min(max_width, std::max(Px(476), h + margin + text_w));
+  const float radius = h * 0.5f * (0.72f + 0.28f * appear);
+  const float span = (width - h) * open;
+  const ImVec2 c(std::round((display.x - span) * 0.5f),
+                 std::round(std::max(h * 0.5f, display.y - Px(114))));
+  const ImVec2 lo(c.x - radius, c.y - radius), hi(c.x + span + radius, c.y + radius);
+
+  Shadow(dl, lo, hi, radius, Px(16), appear);
+  dl->AddRectFilled(lo, hi, WithAlpha(IM_COL32(32, 32, 32, 248), appear), radius);
+  dl->AddRectFilled(lo, ImVec2(hi.x, c.y), WithAlpha(IM_COL32(255, 255, 255, 22), appear),
+                    radius, ImDrawFlags_RoundCornersTop);
+  dl->AddRect(lo, hi, WithAlpha(IM_COL32(190, 190, 190, 175), appear), radius, 0, Px(1.5f));
+
+  if (label > 0.0f) {
+    const float x = c.x + radius + Px(6);
+    const float available = width - h - margin;
+    const ImU32 ink = WithAlpha(color::kWhite, label);
+    dl->PushClipRect(ImVec2(x, lo.y), ImVec2(hi.x - Px(14), hi.y), true);
+    TextFit(dl, Semibold(), Px(29), ImVec2(x, c.y - Px(34)), ink, t.line1, available);
+    TextFit(dl, Regular(), Px(26), ImVec2(x, c.y + Px(1)), ink, t.line2, available);
+    dl->PopClipRect();
+  }
+
+  // Sweep the four quarters clockwise and settle on player one's quadrant.
+  const float ring = radius - Px(7);
+  const float sweep = std::min(t.t / 0.64f, 1.0f) * 4.0f;
+  dl->AddCircleFilled(c, radius - Px(1), WithAlpha(IM_COL32(16, 17, 16, 255), appear), 48);
+  for (int i = 0; i < 4; ++i) {
+    const float start = -kPi + i * kPi * 0.5f;
+    const float distance = std::abs(sweep - float(i));
+    const float light = std::max(0.0f, 1.0f - std::min(distance, 4.0f - distance));
+    dl->PathArcTo(c, ring, start + 0.06f, start + kPi * 0.5f - 0.06f, 16);
+    dl->PathStroke(WithAlpha(IM_COL32(80, 190, 12, 255), appear), 0, Px(6));
+    if (light > 0.0f) {
+      dl->PathArcTo(c, ring, start + 0.06f, start + kPi * 0.5f - 0.06f, 16);
+      dl->PathStroke(WithAlpha(IM_COL32(190, 255, 85, 255), appear * light), 0, Px(6));
+    }
+  }
+  const float r = radius - Px(12);
+  if (t.icon) {
+    Image(dl, t.icon, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), WithAlpha(color::kWhite, appear), r);
+  } else {
+    DrawGlyph(dl, Glyph::kTrophy, c, r * 1.3f, WithAlpha(color::kWhite, appear));
+  }
+}
+
 void GuideDialog::DrawToasts(ImDrawList* dl, float dt) {
   if (toasts_.empty()) return;
   Toast& t = toasts_.front();
-  if (t.t == 0.0f) audio::Play(Sound::kNotify);
+  const float previous = t.t;
+  if (previous == 0.0f) audio::Play(t.achievement_image ? Sound::kAchievement : Sound::kNotify);
   t.t += dt;
   if (t.t >= kToastTime) {
     toasts_.pop_front();
+    return;
+  }
+  if (t.achievement_image) {
+    // A transient renderer failure gets one retry as the badge opens.
+    if (!t.icon && (previous == 0.0f || (previous < 0.14f && t.t >= 0.14f)))
+      t.icon = AchievementIcon(*t.achievement_image, true);
+    DrawAchievementToast(dl, t, display_);
     return;
   }
   const float in = Ease(t.t / 0.3f);

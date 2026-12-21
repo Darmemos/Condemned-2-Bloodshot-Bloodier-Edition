@@ -1,0 +1,160 @@
+@@ 0 0
+#define COMBAT_GAME
+// Separate files for runtime and gameplay. Paths are provided only by the
+// opt-in launcher. Write only numbered, fixed-width events, never payloads.
+#ifdef COMBAT_GAME
+extern "C" {
+__declspec(dllimport) void __stdcall GetSystemTimePreciseAsFileTime(void*);
+__declspec(dllimport) unsigned __stdcall GetEnvironmentVariableW(const wchar_t*,wchar_t*,unsigned);
+__declspec(dllimport) void* __stdcall CreateFileW(const wchar_t*,unsigned,unsigned,void*,unsigned,unsigned,void*);
+__declspec(dllimport) int __stdcall WriteFile(void*,const void*,unsigned,unsigned*,void*);
+}
+#else
+#include <cstdio>
+#include <cstdlib>
+#include <chrono>
+#include <atomic>
+#endif
+struct CombatRow { unsigned long long us; unsigned code,a,b,c; };
+static_assert(sizeof(CombatRow)==24);
+#ifdef COMBAT_GAME
+// Gameplay callbacks share one stream. If two threads open it at once,
+// CREATE_NEW allows only the winner to publish a handle.
+void combat(unsigned code,unsigned a=0,unsigned b=0,unsigned c=0){
+    static void* file=nullptr;
+    static unsigned attempts=0;
+    void* handle=__atomic_load_n(&file,__ATOMIC_ACQUIRE);
+    if(!handle){
+        if(__atomic_exchange_n(&attempts,1,__ATOMIC_RELAXED))return;
+        wchar_t path[512];
+        unsigned len=GetEnvironmentVariableW(L"C2_COMBAT_GAME",path,512);
+        if(!len || len>=512)return;
+        handle=CreateFileW(path,4,1,nullptr,1,128,nullptr);
+        if(!handle || handle==(void*)-1)return;
+        __atomic_store_n(&file,handle,__ATOMIC_RELEASE);
+    }
+    static unsigned count=0;
+    if(__atomic_fetch_add(&count,1,__ATOMIC_RELAXED)>=250000)return;
+    unsigned long long ticks=0;
+    GetSystemTimePreciseAsFileTime(&ticks);
+    CombatRow row={(ticks-116444736000000000ull)/10,code,a,b,c};
+    unsigned written=0;
+    WriteFile(handle,&row,sizeof(row),&written,nullptr);
+}
+#else
+// One buffered stream per translation unit. A crash may lose the final buffer.
+static void combat(unsigned code,unsigned a=0,unsigned b=0,unsigned c=0){
+    static FILE* const file=[]()->FILE*{
+        auto path=_wgetenv(COMBAT_PATH);
+        return path?_wfopen(path,L"wbx"):nullptr;
+    }();
+    if(!file)return;
+    static std::atomic_uint count{};
+    if(count.fetch_add(1,std::memory_order_relaxed)>=1000000)return;
+    auto ticks=std::chrono::system_clock::now().time_since_epoch();
+    CombatRow row={static_cast<unsigned long long>(std::chrono::duration_cast<std::chrono::microseconds>(ticks).count()),code,a,b,c};
+    std::fwrite(&row,sizeof(row),1,file);
+    if(code==1 || count.load(std::memory_order_relaxed)%64==0)std::fflush(file);
+}
+#endif
+
+void guardTransition(unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned);
+@@ 71299 1
+
+// A reset alone can still skip playback if the resolved clip equals the old one.
+// Request the same restart as a finished animation, for this evaluation only.
+{
+    if (r10 == 107 && r11 == 107 && true) {
+        const unsigned track = ppc_ld32(PPC_DISP(r1, 724));
+        if (ppc_ld8(base + track + 836) == 27 &&
+            ppc_ld32(base + track + 632) == 2 &&
+            !ppc_ld8(base + track + 44) && ppc_ld8(base + track + 46) &&
+            ppc_ld32(base + track + 404) == 814 && ppc_ld32(base + track + 412) == 847 &&
+            ppc_ld32(base + track + 260) == 814 && ppc_ld32(base + track + 268) == 847 &&
+            ppc_ld32(PPC_DISP(r1, 384)) != 0xffffffffu &&
+            ppc_ld32(PPC_DISP(r1, 384)) == ppc_ld32(PPC_DISP(r1, 388))) {
+            ppc_st8(PPC_DISP(r1, 393), 1);
+#ifdef QA_RECOVERY
+            mark(126, ppc_ld8(base + track + 929), ppc_ld32(PPC_DISP(r1, 384)), r10, r11);
+#endif
+        }
+    }
+}
+
+#undef QA_RECOVERY
+// 826E4328 cmpl r24, r10, r11
+@@ 74529 1
+	// Only reached when an inactive animation track (state 14) is enabled.
+// A parry can leave the opening unarmed guard cached on both track copies.
+// State 2 takes the game's normal reset path on the next update.
+{
+    const unsigned track = uint32_t(r11);
+    if (ppc_ld8(base + track + 836) == 27 &&
+        !ppc_ld8(base + track + 44) &&
+        ppc_ld32(base + track + 404) == 814 &&
+        ppc_ld32(base + track + 412) == 847 &&
+        ppc_ld32(base + track + 656) == 107) {
+        const bool local = ppc_ld8(base + track + 929) != 0;
+        const bool guard = local ?
+            (ppc_ld32(base + track + 260) == 814 && ppc_ld32(base + track + 268) == 847) :
+            ppc_ld32(base + track + 664) == 107;
+        if (guard && true) {
+            r10 = 2;
+#ifdef QA_RECOVERY
+            mark(123, local, 814, 847);
+#endif
+        }
+    }
+}
+
+#undef QA_RECOVERY
+// 826E58D4 stw r10, 632(r11)
+@@ 78497 1
+	if(r5==27){
+    unsigned tr=ppc_ld32(PPC_DISP(r1,180));
+    unsigned move=ppc_ld32(base+tr+404),phase=ppc_ld32(base+tr+412),local=ppc_ld8(base+tr+929);
+    unsigned mgr=ppc_ld32(base+0x829343ACu), me=mgr?ppc_ld32(base+mgr+604):0, fx=me?ppc_ld32(base+me+308):0, obj=fx?ppc_ld32(base+fx+36):0;
+    unsigned model=uint32_t(r4);
+    if(model && obj){
+        auto id=ppc_ld16(base+model+18),mine=ppc_ld16(base+obj+18);
+        unsigned type=(obj==model);
+        if(!local && id!=mine && id!=65535 && true){
+            unsigned api=ppc_ld32(base+0x82940E00u),srv=ppc_ld32(base+0x8292BB70u);
+            unsigned vt=api?ppc_ld32(base+api):0, iter=api?ppc_ld32(base+api+36):0;
+            if(srv && vt==0x82006bc0u && iter==0x821c9788u){
+                unsigned end=srv+1152,node=ppc_ld32(base+end+4),count=0,found=0,lo=0,hi=0;
+                for(;count<8 && node && node!=end;count++){
+                    const unsigned handle=ppc_ld32(base+node+8);
+                    if(!handle)break;
+                    if(ppc_ld32(base+handle+64)==model){
+                        found++;
+                        unsigned md=ppc_ld32(base+handle+56),conn=md?ppc_ld32(base+md+36):0;
+                        if(conn && ppc_ld32(base+conn)==0x8200799cu &&
+                           ppc_ld32(base+conn+320)==4 && ppc_ld32(base+conn+324)<4){
+                            lo=~0u;
+                            for(unsigned j=0;j<4;j++){
+                                unsigned v=ppc_ld32(base+conn+304+4*j);
+                                if(v<lo)lo=v;
+                                if(v>hi)hi=v;
+                            }
+                        }
+                    }
+                    node=ppc_ld32(base+handle+4);
+                }
+                if(found){
+                    bool fresh=found==1 && count==2 && node==end && move==814 && phase==847 &&
+                        f1>.999 && f1<1.001 && ppc_ld32(base+tr+632)==5 && ppc_ld32(base+tr+656)==107 &&
+                        !ppc_ld8(base+tr+44) && ppc_ld8(base+tr+989)==1;
+                    guardTransition(model,fresh,lo,hi,move,srv,id,tr,ppc_ld32(PPC_DISP(r1,188)));
+                }
+            }
+        }
+    }
+}
+if(r5==27 && r4){
+            unsigned tr=ppc_ld32(PPC_DISP(r1,180));
+            unsigned move=ppc_ld32(base+tr+404),phase=ppc_ld32(base+tr+412);
+            if((move==814 || move==819 || move==821) && phase>=847 && phase<=849)
+                combat(10,move,phase,ppc_ld8(base+tr+929)?65536u:ppc_ld16(PPC_DISP(r4,18)));
+        }
+// 826E728C lwz r11, 220(r11)

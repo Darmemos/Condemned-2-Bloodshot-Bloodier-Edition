@@ -71,7 +71,21 @@ def copy_compiler(compiler, destination):
         copy(source, destination / "config" / name)
 
 
-def assemble(output, build, python, launcher_binary=None):
+def include_multiplayer(output, build):
+    src = ROOT / "multiplayer"
+    dest = output / "support/payload/multiplayer"
+    for name in ("adapter.py", "bridge.py", "guest_protocol.py", "combat_sessions.py",
+                 "start.py", "mp_files.py", "gameplay.py", "hands.json", "moves.json",
+                 "overlays.py", "overlay_edits.json",
+                 "README.md", "edits/units.json"):
+        copy(src / name, dest / name)
+    for unit in json.loads((dest / "edits/units.json").read_bytes()):
+        name = f"edits/ppc_recomp.{int(unit)}.edit"
+        copy(src / name, dest / name)
+    copy(build / "Arch02.dll", dest / "Arch02.dll")
+
+
+def assemble(output, build, python, launcher_binary=None, multiplayer=False):
     output = output.resolve()
     if output.exists():
         raise RuntimeError("Package output already exists. Choose a fresh directory.")
@@ -80,7 +94,9 @@ def assemble(output, build, python, launcher_binary=None):
     for name in (*RUNTIME, "Condemned2ShaderPrep.exe", "Condemned2Play.exe"):
         if not (build / name).is_file():
             raise RuntimeError(f"Build is incomplete: {name}")
-    compiler = ROOT / "out/build/release/compiler"
+    compiler = build / "compiler" if multiplayer else ROOT / "out/build/release/compiler"
+    if multiplayer and b"C2CommunityActive\x00" not in (compiler / "Condemned2.lib").read_bytes():
+        raise ValueError("Use the unified Windows build from tools/build_multiplayer.cmd.")
     for name in ("clang.exe", "lld-link.exe", "xex_recomp.exe", "Condemned2.lib"):
         if not (compiler / name).is_file():
             raise RuntimeError(f"Compiler payload is incomplete: {name}")
@@ -92,6 +108,8 @@ def assemble(output, build, python, launcher_binary=None):
         copy(build / name, output / destination / name)
     shutil.copytree(build / "fonts", output / "game/fonts")
     copy_compiler(compiler, output / "game/compiler")
+    if multiplayer:
+        include_multiplayer(output, build)
     for source, target in (
         ("launcher/setup_backend.py", "payload/setup_backend.py"),
         ("launcher/release_updates.py", "payload/release_updates.py"),
@@ -149,6 +167,9 @@ def assemble(output, build, python, launcher_binary=None):
     launcher = output / "Condemned 2 Bloodier Edition.exe"
     if launcher_binary:
         copy(launcher_binary.resolve(), launcher)
+        # Match the loose WPF fonts normally installed by build_launcher.ps1.
+        for name in ("MiramontePro.ttf", "MiramonteProBold.ttf"):
+            copy(ROOT / "resources/fonts" / name, output / "fonts" / name)
     else:
         subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                         str(ROOT / "tools/build_launcher.ps1"), "-Output", str(launcher)], check=True)
@@ -177,5 +198,6 @@ if __name__ == "__main__":
     parser.add_argument("--build", required=True, type=Path)
     parser.add_argument("--python", type=Path, default=Path(sys.executable).parent)
     parser.add_argument("--launcher", type=Path, help="Use an already built launcher executable")
+    parser.add_argument("--multiplayer", action="store_true", help="Enable the in-game multiplayer features in the unified Windows host")
     args = parser.parse_args()
-    assemble(args.output, args.build.resolve(), args.python.resolve(), args.launcher)
+    assemble(args.output, args.build.resolve(), args.python.resolve(), args.launcher, args.multiplayer)

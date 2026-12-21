@@ -96,9 +96,11 @@ constexpr uint8_t kGamerpic8[] = {
 #include "gamerpics/8.png.inc"
 };
 
-// Sounds are optional: assets/sounds/<name>.wav (48 kHz 16-bit stereo) is
-// compiled in when it's there. None ship with the Guide; a missing one plays
-// nothing.
+// The achievement cue is the original synthesized chime from the Crackdown port.
+// Other Guide sounds are optional. All are 48 kHz 16-bit stereo WAVs.
+constexpr uint8_t kSoundAchievement[] = {
+#include "sounds/achievement.wav.inc"
+};
 #if __has_include("sounds/page_left.wav.inc")
 constexpr uint8_t kSoundPageLeft[] = {
 #include "sounds/page_left.wav.inc"
@@ -182,7 +184,7 @@ static_assert(std::size(kGamerpics) == kGamerpicCount);
 
 constexpr std::span<const uint8_t> kSounds[] = {
     kSoundPageLeft, kSoundPageRight, kSoundSelect, kSoundOpen,
-    kSoundNotify,   kSoundMove,      kSoundBack,   kSoundClose,
+    kSoundNotify,   kSoundMove,      kSoundBack,   kSoundClose, kSoundAchievement,
 };
 static_assert(std::size(kSounds) == size_t(Sound::kCount));
 

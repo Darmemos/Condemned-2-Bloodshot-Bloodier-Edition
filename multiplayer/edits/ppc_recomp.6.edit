@@ -1,0 +1,53 @@
+@@ 30812 1
+	// Enter just after a successful unreliable enqueue, still inside the driver lock.
+// Only follow this exact, synchronous message 101 call chain. Each PPC frame
+// records its caller's SP at +0 and the saved LR at caller SP - 8.
+// Frame sizes and the saved r28 location are specific to the verified 0.4.4 units.
+if ((r3 & 255) && !r27 && ppc_ld32(PPC_DISP(r31, 0)) == 0x8200799cu &&
+    ppc_ld32(PPC_DISP(r1, 0))   == uint32_t(r1) + 128 &&
+    ppc_ld32(PPC_DISP(r1, 120)) == 0x8218E794u &&
+    ppc_ld32(PPC_DISP(r1, 128)) == uint32_t(r1) + 368 &&
+    ppc_ld32(PPC_DISP(r1, 360)) == 0x8218ED90u &&
+    ppc_ld32(PPC_DISP(r1, 368)) == uint32_t(r1) + 512 &&
+    ppc_ld32(PPC_DISP(r1, 504)) == 0x82188AC4u &&
+    ppc_ld32(PPC_DISP(r1, 512)) == uint32_t(r1) + 688 &&
+    ppc_ld32(PPC_DISP(r1, 680)) == 0x823AA33Cu) {
+    // Low word of the saved r28 at 688 - 40, big endian. No cached pointers.
+    const unsigned body = ppc_ld32(PPC_DISP(r1, 652));
+    const unsigned track = body ? ppc_ld32(base + body + 304) : 0;
+    if (track && ppc_ld32(base + body + 1616) == track &&
+        ppc_ld8(base + track + 836) == 27 && ppc_ld8(base + track + 929)) {
+        const unsigned move = ppc_ld32(base + track + 404);
+        const unsigned phase = ppc_ld32(base + track + 412);
+        const unsigned sent = ppc_ld32(base + body + 1656);
+        const unsigned changed = ppc_ld32(base + body + 1660);
+#ifdef QA_DISPATCH
+        mark(118, move, phase, sent - changed, 1);
+#endif
+        // Ignore periodic refreshes and inactive tracks.
+        if (sent == changed && ppc_ld32(base + track + 632) != 14 &&
+            ppc_ld8(base + track + 989) != 2 && ppc_ld32(PPC_DISP(r31, 260)) &&
+            ((move == 814 && phase == 847) || ((move == 819 || move == 821) && (phase == 847 || phase == 848) && (ppc_ld32(PPC_DISP(r31,320)) == 4 &&
+             ppc_ld32(PPC_DISP(r31,304)) >= 75 && ppc_ld32(PPC_DISP(r31,308)) >= 75 &&
+             ppc_ld32(PPC_DISP(r31,312)) >= 75 && ppc_ld32(PPC_DISP(r31,316)) >= 75)))) {
+#ifdef QA_DISPATCH
+            const unsigned a = ppc_ld32(PPC_DISP(r31, 236));
+            const unsigned b = ppc_ld32(PPC_DISP(r31, 260));
+#endif
+            // Let the native locked connection update service its own queues.
+            // Preserve the enqueue result, all live registers and the original frame.
+            PPCContext q = ctx;
+            const unsigned sp = uint32_t(r1) - 256;
+            q.r[1] = sp;
+            ppc_st32(base + sp, uint32_t(r1));
+            q.r[3] = r31;
+            q.r[4] = 0;
+            sub_821D8700(q, base);
+#ifdef QA_DISPATCH
+            mark(116, a, b, ppc_ld32(PPC_DISP(r31, 236)), ppc_ld32(PPC_DISP(r31, 260)));
+#endif
+        }
+    }
+}
+
+// 821D5604 or r29, r3, r3

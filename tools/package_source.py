@@ -21,6 +21,8 @@ SDK_ORIGIN = "https://github.com/TGP482/Xbox360XEXRecomp.git"
 REX_ROOT = "third_party/rexliveless"
 REX_BASE = "444ef71ba3ee906526e7b96a5f442ceb1a7836fc"
 REX_ORIGIN = "https://github.com/masterspike52/RexLiveless.git"
+ACHIEVEMENT_CHIME = f"{REX_ROOT}/assets/sounds/achievement.wav"
+ACHIEVEMENT_CHIME_SHA256 = "1fce619a98d986b285bd80b6506c2ed5e3953deb780d851aaf049c111f3065bb"
 # Enumerate this integration: never walk a vendor checkout's accounts, optional
 # sounds, downloaded themes/photos, build products or unreviewed new assets.
 REX_TEXT = {
@@ -74,6 +76,11 @@ SOURCE_TREES = (
     "sdk/cmake", "sdk/runtime", "sdk/tools", "sdk/xdk", "sdk/third_party", "sdk/harness",
 )
 EXPLICIT_TEXT = {
+    *("multiplayer/" + name for name in (
+        "README.md", "native.patch", "adapter.py", "bridge.py", "guest_protocol.py",
+        "combat_sessions.py", "gameplay.py", "start.py", "mp_files.py", "moves.json",
+        "hands.json", "overlays.py", "overlay_edits.json", "edits/units.json")),
+    *(f"multiplayer/edits/ppc_recomp.{unit}.edit" for unit in (0, 6, 15, 16, 19, 20, 28, 29, 33, 46, 48)),
     "docs/INTEGRATION_CREDITS.md", "docs/REXLIVELESS_PROVENANCE.md",
     "launcher/Launcher.cs", "launcher/Localization.cs", "launcher/MainWindow.xaml", "launcher/app.manifest",
     "launcher/setup_backend.py", "launcher/disc_manifest.json", "launcher/release_updates.py",
@@ -89,6 +96,7 @@ EXPLICIT_TEXT = {
       for name in ("cmath", "cstdint", "cstring", "limits", "type_traits")),
 } | REX_TEXT | REX_TESTS
 PRESENTATION = {
+    ACHIEVEMENT_CHIME: "Original synthesized achievement chime from the Crackdown port",
     "launcher/assets/cover-bloodier-title.png": "Edited retail cover; final baked Bloodier Edition title",
     "launcher/assets/menu-background.png": "Extracted native menu background",
     "launcher/assets/menu-brush.png": "Extracted native menu selection brush",
@@ -258,6 +266,8 @@ def inspect_file(path, name, known, is_text=False):
                     raise ValueError(f"Potential private credential in: {name}")
                 tail = text[-256:]
     sha = digest.hexdigest()
+    if name == ACHIEVEMENT_CHIME and sha != ACHIEVEMENT_CHIME_SHA256:
+        raise ValueError(f"Unapproved achievement chime: {name}")
     if sha in known:
         raise ValueError(f"Known playable game data in: {name} (matches {known[sha]})")
     return {"path": name, "size": size, "sha256": sha}

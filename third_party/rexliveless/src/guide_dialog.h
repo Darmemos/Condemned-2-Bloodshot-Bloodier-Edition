@@ -120,7 +120,7 @@ class GuideDialog final : public rex::ui::DialogBase {
   void WatchAchievements();
   // Presence and unlocked achievements for the server, every few seconds.
   void ReportTitle();
-  ImTextureID AchievementIcon(const xam::Achievement& info);
+  ImTextureID AchievementIcon(uint32_t image, bool retry = false);
   // Another player's achievement's icon from the server (*loading while it downloads).
   ImTextureID RemoteAchievementIcon(const std::string& title_id, uint32_t id, int64_t version, bool* loading);
   // The running game's leaderboards to list: its SPA's names with the

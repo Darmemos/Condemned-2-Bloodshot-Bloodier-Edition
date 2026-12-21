@@ -3,8 +3,8 @@
     {
       "category": "source",
       "path": ".gitattributes",
-      "sha256": "c097b920734e9f78faf0f2c22bdd4eef18ea881b80d289e94d87574d628d8697",
-      "size": 34
+      "sha256": "8d9fcdcbf3d35e6fe23e6d09091f18c77187d6b50c3e9f488a6c4097f41b9c57",
+      "size": 62
     },
     {
       "category": "source",
@@ -15,8 +15,8 @@
     {
       "category": "source",
       "path": "CMakeLists.txt",
-      "sha256": "34e24c295bc5df9de57cdd329c8359750833b07503ad8aa9692dc11b86ee7fc9",
-      "size": 5967
+      "sha256": "cc64eb1f376890faf26966692236eaaf63405a94abedc382fcdf9f15b248a7a8",
+      "size": 6237
     },
     {
       "category": "source",
@@ -45,8 +45,8 @@
     {
       "category": "source",
       "path": "README.md",
-      "sha256": "70d0bdf2e443d9daebf65f548a94d66209bea9442c682a59b61d3bc403e8d63e",
-      "size": 15723
+      "sha256": "dcefa501be8a7a111c2cf9a20ae29b6efa5afc78caecc7f0d5eb845dbf11cd79",
+      "size": 16147
     },
     {
       "category": "source",
@@ -261,8 +261,8 @@
     {
       "category": "source",
       "path": "docs/INSTALL.md",
-      "sha256": "87b261bac662ad74dbd735bf76bb4c6074946137e8c228fa2818a46e2114ff9c",
-      "size": 21764
+      "sha256": "f8ba5a133cf0c590fbcbe80efe1517f792129d588143b859f169b28a166603de",
+      "size": 22054
     },
     {
       "category": "source",
@@ -344,6 +344,12 @@
     },
     {
       "category": "source",
+      "path": "docs/RELEASE_NOTES_0.4.5.md",
+      "sha256": "bc350e593b8e96fbdba39a68d1b6c05ba165559c8e8d9e5e05d9cfa108d2b4ff",
+      "size": 4133
+    },
+    {
+      "category": "source",
       "path": "docs/RELEASE_NOTES_0.4.md",
       "sha256": "f139d877cbf3d1e2e5f8f35c79fce765f161bb3f1d444d0785d95eae4cc20e9b",
       "size": 3172
@@ -351,8 +357,8 @@
     {
       "category": "source",
       "path": "docs/REXLIVELESS_PROVENANCE.md",
-      "sha256": "dc064d711a3d0fe5940ca1cdf6bef5bf29ab265179761c22abb2dec27469c42a",
-      "size": 4968
+      "sha256": "32bbb798f48cbe590353917e7ab5ef8b6dcdb4e45a76c7a373996fcced2765b9",
+      "size": 5282
     },
     {
       "category": "presentation",
@@ -378,26 +384,26 @@
     {
       "category": "source",
       "path": "launcher/Launcher.cs",
-      "sha256": "2c4108ad2921ae7705cdc55b9ec67bdc967c1d34d7004ada16fbfc2096ed178b",
-      "size": 51705
+      "sha256": "67f86d0f20fbd1767df7b26be7bcedbd5bd1c0ba8f7dd296fabf3e8a6056a4fd",
+      "size": 52145
     },
     {
       "category": "source",
       "path": "launcher/Localization.cs",
-      "sha256": "c9562b49c00730d73a00466fa8f97ac35288f03473ee6004da2bfb727676c791",
-      "size": 6234
+      "sha256": "ddd07082a8553adacc680eee439dd55236b6fcbb4c3da3364651a67243f84d48",
+      "size": 6320
     },
     {
       "category": "source",
       "path": "launcher/MainWindow.xaml",
-      "sha256": "2b562e9aed62cb9f15a5a0de683be70a1ba02864e61634917a41587fbf1ce0e4",
+      "sha256": "2265c5eb42fa4d7a847b9fc0b7158cf9baadaeff837de601078af6f2e171d2b0",
       "size": 16403
     },
     {
       "category": "source",
       "path": "launcher/README.md",
-      "sha256": "04c538dad8c5aa37637a5ce4ede9b9412a36e9a0795de03a99936cfb918e5f92",
-      "size": 8011
+      "sha256": "17b093fdcae826ac11be0b235f33fd60c8c0cf42642ed90ea2bf687565450e85",
+      "size": 9244
     },
     {
       "category": "source",
@@ -454,8 +460,8 @@
     {
       "category": "source",
       "path": "launcher/linux/README.md",
-      "sha256": "24eb2a52e4c095c1dd08923c5815404a7a929e837de21f15605c6a94cdb4a47c",
-      "size": 9775
+      "sha256": "9040d1cd97e37769f56cb95f004910102c7092d049650d45d94d8fa5e3150301",
+      "size": 9693
     },
     {
       "category": "source",
@@ -472,7 +478,7 @@
     {
       "category": "source",
       "path": "launcher/linux/launcher.py",
-      "sha256": "41211470bba2167ccc73b638c6d52695ed49d980e5b88fbb9259a8f5fc90c29e",
+      "sha256": "acd35a5a0d6e05a59127af7a258e5bc66c50ea456ffef8a3887ded6f5b76fe0e",
       "size": 53460
     },
     {
@@ -520,14 +526,14 @@
     {
       "category": "source",
       "path": "launcher/release_updates.py",
-      "sha256": "e4b7da257d8288d7cf0820a78f01ced1b34151aa38b567d85fee6705e926f23b",
+      "sha256": "73b29e3bd898f3b711898d5ce282054e753154321defcf40ff963399cdca8615",
       "size": 5020
     },
     {
       "category": "source",
       "path": "launcher/setup_backend.py",
-      "sha256": "9cb6c04b52c7f42680ae10e9ec8f47a2e5ff5ce3ab0cb5f67e2fc2600c712dc4",
-      "size": 100507
+      "sha256": "73cb9bd196c1e6971f0d203d8e9b5dec0f3d167e58ee565443b8f667e18c41e6",
+      "size": 105180
     },
     {
       "category": "source",
@@ -538,8 +544,158 @@
     {
       "category": "source",
       "path": "linux/README.md",
-      "sha256": "9ca8ad1eb2d74d5588101cdecd8a000979574c9aa2f5e62e787bc1e94704de07",
-      "size": 12881
+      "sha256": "eef74bb6a055291eb437a9b47ae3801fb7c3aae50f14126ba619029e881798dc",
+      "size": 12799
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/README.md",
+      "sha256": "a7faa66e5fc02ab4b0b435d8f6207f8dcc639b79c7cd402373971b71199d9b34",
+      "size": 4945
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/adapter.py",
+      "sha256": "24122d666bbe57f0df979790e04a07c5f95c7c5666295f987040397d76569ab1",
+      "size": 13423
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/bridge.py",
+      "sha256": "8fb2276366e8a5b00bbe4e37ec2150afefc8bba27bc981774d3a94fb97375af3",
+      "size": 14991
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/combat_sessions.py",
+      "sha256": "559ac6297184a6c2fed63e9ae7e10f3c473a34c5e05190176491fc53094fbdb6",
+      "size": 2534
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.0.edit",
+      "sha256": "34008d0da1dbef87e286e812dba0b89997069e53d9a2c2aefe01fce292c13172",
+      "size": 181
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.15.edit",
+      "sha256": "1782d3183fc910f1945995f42d1d0de774410a0073e80e40ae90f5b82203e0b8",
+      "size": 194
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.16.edit",
+      "sha256": "31a1ff1d5b63f4ff3175992eeb1dd15f3cdb7642542d886c6b22a281b9b06ef9",
+      "size": 833
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.19.edit",
+      "sha256": "ee9505c09a6e3d0359805d16964abcb2e5f1d524ee82c9f56e771239cd9b1dd8",
+      "size": 862
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.20.edit",
+      "sha256": "401eb95cd774ec44422cccc6daf8fbf9c4d95784c264221b353a4490cca29a1a",
+      "size": 697
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.28.edit",
+      "sha256": "7c09272433bbc1c02b7d197ab7a8dc5d004ed08bab7a1a35fdf075f895bd58a2",
+      "size": 540
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.29.edit",
+      "sha256": "8eb974b3a6983b41d5f015738fd392b8613522da82f1df521856d26e9932d2b7",
+      "size": 117
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.33.edit",
+      "sha256": "1092302285a74215ed9cdff0944c17482bf943828127029d36fbc0f00de4a890",
+      "size": 5316
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.46.edit",
+      "sha256": "7b562fbf563ec03575dddffcf951e6d45f88176428a6fe1e824807f16ede2e6c",
+      "size": 7160
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.48.edit",
+      "sha256": "cbfe523d3f176016c7d185cbbe67e39f7824be7d3e706481a2e3c9b7cb88890e",
+      "size": 921
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/ppc_recomp.6.edit",
+      "sha256": "2616b5c2bce2dea95ecd731376c318365e333426bf1716509302e1a66e2a3671",
+      "size": 2729
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/edits/units.json",
+      "sha256": "5237a0e252625b5af3ee79b20181282ec3ecc824bd0ed17cfb2a1386bc776673",
+      "size": 1739
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/gameplay.py",
+      "sha256": "3dd4956df1305fe53f15a254c5e57b323da6c017196b196c5185466ee31827a1",
+      "size": 5326
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/guest_protocol.py",
+      "sha256": "e1931bb5284ca46b00ff0044a0af0a2bfb090835b1ab1a922e62f61e93970546",
+      "size": 334
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/hands.json",
+      "sha256": "15b12233086a2bb9c5748aa0eb3871dfcf9ff9662110c7fd8a87da036f0b8c32",
+      "size": 390
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/moves.json",
+      "sha256": "ee68a1cc8723c0028c7a6a15b9c8398225b4bff4d88f56dcfa545aa06e56f518",
+      "size": 234
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/mp_files.py",
+      "sha256": "5c99ae36dccc4c48fd49d32ce29715da744143e021f4775b6b0b5b3621cd7348",
+      "size": 518
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/native.patch",
+      "sha256": "72fb58ac6012df35f7cb5cc54c328b36a1a649ac588ab53226ab519b13dc3343",
+      "size": 396897
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/overlay_edits.json",
+      "sha256": "eb184c9d9c461c5e4b8dcac68dffa2ce90d37eca47ff286e77982f3b53b68a59",
+      "size": 55958
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/overlays.py",
+      "sha256": "98c33ecc00ea87777e1f754a0a47b45804a25b8d69abb401f45cc93e6a49f9f4",
+      "size": 11592
+    },
+    {
+      "category": "source",
+      "path": "multiplayer/start.py",
+      "sha256": "381cf9eab24c6272bfbc6ee09db4b53afa6a093f48c99e74a56a55362bce5108",
+      "size": 2978
     },
     {
       "category": "source",
@@ -2011,8 +2167,8 @@
     {
       "category": "source",
       "path": "src/common/ui_text.inc",
-      "sha256": "5d3f526aa4823175a35f94834c7424f40cda08681a4cbc7647fd7bac4474e59c",
-      "size": 80288
+      "sha256": "738cab8ee1c272e55e2bf915ecc8dcb62c0960e74f5bc4cd5554331266a801ef",
+      "size": 80826
     },
     {
       "category": "source",
@@ -2578,14 +2734,14 @@
     {
       "category": "source",
       "path": "third_party/rexliveless/CMakeLists.txt",
-      "sha256": "94f72b533def6970ccd413107cf25cd5385178a767dd8a4bef2b4714ba980267",
-      "size": 3041
+      "sha256": "626019ad32d028cca36a9f0c749d6fb3860e032921c9e4413a5156ad29751133",
+      "size": 3327
     },
     {
       "category": "source",
       "path": "third_party/rexliveless/README.md",
-      "sha256": "8caca922e74a2434641a5d635abb1cd92e345bde90a9e1a04006eb2436f8162c",
-      "size": 12737
+      "sha256": "b09b99b635ab38ea547b9831c60ec84be7698f2da9649155be6b02a3fdff155c",
+      "size": 12966
     },
     {
       "category": "source",
@@ -3201,6 +3357,13 @@
       "size": 1200
     },
     {
+      "category": "presentation",
+      "path": "third_party/rexliveless/assets/sounds/achievement.wav",
+      "provenance": "Original synthesized achievement chime from the Crackdown port",
+      "sha256": "1fce619a98d986b285bd80b6506c2ed5e3953deb780d851aaf049c111f3065bb",
+      "size": 230444
+    },
+    {
       "category": "source",
       "path": "third_party/rexliveless/include/rex/ui/ui_system.h",
       "sha256": "89f9a3f11ca866d31a5ba37ed5edcdaabcd628e690fdf0aa2a2d1a21f4b28de1",
@@ -3227,20 +3390,20 @@
     {
       "category": "source",
       "path": "third_party/rexliveless/src/assets.cpp",
-      "sha256": "caf79fb104e560f29eef2c3d532180dc0ea46dcdeb3b5a67738ae705d027c6a6",
-      "size": 5884
+      "sha256": "91fa0920f06940c2c03e63891d37380bba31be72a5f59f439c2d736f569b8f83",
+      "size": 5976
     },
     {
       "category": "source",
       "path": "third_party/rexliveless/src/assets.h",
-      "sha256": "8f09e1d7b352d7c610f58139819224b8ce11b3d654c5e2b5f3d08eedc08630b4",
-      "size": 1065
+      "sha256": "41ca11c4779b39f70814d755fd74bb0a018a7e608dc45df82e0c9cba17431692",
+      "size": 1052
     },
     {
       "category": "source",
       "path": "third_party/rexliveless/src/audio.cpp",
-      "sha256": "5d392d23b9c0080fa70b58d46387e0aca4fbfdb9d6a59b06ae8a2aa422d94da8",
-      "size": 2859
+      "sha256": "60c75ff0b4e05d740ff79848061706bfb5b879a338861dfbde59bd30cad89202",
+      "size": 3355
     },
     {
       "category": "source",
@@ -3311,8 +3474,8 @@
     {
       "category": "source",
       "path": "third_party/rexliveless/src/guide_common.h",
-      "sha256": "66bfc9afad20b54e7bf9693b825f3bbb99aaaaafceae6e5b2eab3b81e9f92173",
-      "size": 10966
+      "sha256": "37b38237f812578e1f5c31dada92ee43e9c20bc6062c0280d378304af65cf491",
+      "size": 11064
     },
     {
       "category": "source",
@@ -3323,8 +3486,8 @@
     {
       "category": "source",
       "path": "third_party/rexliveless/src/guide_dialog.h",
-      "sha256": "ff2dd2d5ef7841c95700afe2bd3f251439406085cc360c5327d71facd67b3d71",
-      "size": 22528
+      "sha256": "aeca37bc216930c03152379760cb18913b171c2e9b3bb6df73cf18ef42752b47",
+      "size": 22534
     },
     {
       "category": "source",
@@ -3353,8 +3516,8 @@
     {
       "category": "source",
       "path": "third_party/rexliveless/src/guide_games.cpp",
-      "sha256": "efccdc42efc8df85120b03106c5ab6974a726a12f713fac4092e7fe8adf406e8",
-      "size": 14271
+      "sha256": "81aaae8a0883c6cfb21cebe40ff52d967ac873a3d8d89121d5d918a2abe20bef",
+      "size": 14470
     },
     {
       "category": "source",
@@ -3389,8 +3552,8 @@
     {
       "category": "source",
       "path": "third_party/rexliveless/src/guide_popups.cpp",
-      "sha256": "864070d2ac511313edcd0dfe027d8394f39a17f8e237842d6cd663248a828a89",
-      "size": 4830
+      "sha256": "104226a03315f1fc81493d6e7cfc5b39486c59a9067ebce91a71715d2f354eff",
+      "size": 8375
     },
     {
       "category": "source",
@@ -3640,6 +3803,12 @@
     },
     {
       "category": "source",
+      "path": "tools/arch02_decode.cpp",
+      "sha256": "a2391b959cce99404cf294db6f75fc4d00e25a2398170264215521c011f788d9",
+      "size": 566
+    },
+    {
+      "category": "source",
       "path": "tools/audit_imports.py",
       "sha256": "696e3c92bffe17a8d478f75d0e3d6e1272ea7718ea4cb64bf805610c303f9d4d",
       "size": 3694
@@ -3685,6 +3854,12 @@
       "path": "tools/build_linux_ffmpeg.sh",
       "sha256": "99630302e34103ff5561c46cb7364969f3c544732334675cd8f719dcac513b37",
       "size": 1204
+    },
+    {
+      "category": "source",
+      "path": "tools/build_multiplayer.cmd",
+      "sha256": "9289d56b43929ae62b3535ed96cb20c455693bbed29e67621f6f86662ed3fb43",
+      "size": 1258
     },
     {
       "category": "source",
@@ -3767,8 +3942,8 @@
     {
       "category": "source",
       "path": "tools/package_launcher.py",
-      "sha256": "cd43b75985524212e72fedd992fb3f78d63a0fccf818ab64df7c73564206d77d",
-      "size": 10828
+      "sha256": "ac63b0f8a7bc59033ed25ec424c47dc1f5d384b0fa25deabbbce69a348b17f7a",
+      "size": 11986
     },
     {
       "category": "source",
@@ -3779,8 +3954,8 @@
     {
       "category": "source",
       "path": "tools/package_source.py",
-      "sha256": "cd44b0fa44be9cfa4b5333e7de2aabe043c4f49376166e5e4618229f329f8121",
-      "size": 22529
+      "sha256": "4844185a388fb298f8f41bd4f8fa092d323c93a9e24e7085d917c3aec542762d",
+      "size": 23323
     },
     {
       "category": "source",
@@ -3971,8 +4146,8 @@
     {
       "category": "source",
       "path": "tools/rexliveless_input_test.cpp",
-      "sha256": "570730ba2818bd8f889e8379f94881220e51c1cec01daaf5f8c95a1f0cc6f7cd",
-      "size": 6662
+      "sha256": "bb94ac5b8ed05418f2cf4773588d00b7af42ac2ef466c935262e1788ff935805",
+      "size": 6746
     },
     {
       "category": "source",
@@ -4015,6 +4190,12 @@
       "path": "tools/stage_linux_runtime.py",
       "sha256": "72fd934a7cf9b9d70e6b813f7fd5c5b00a75ed42888b84751cc628d641340557",
       "size": 15732
+    },
+    {
+      "category": "source",
+      "path": "tools/stage_multiplayer.py",
+      "sha256": "750cb4bf5014a1059528c7c9969ebbd9c2fb6f908c4567503a7587d09404986b",
+      "size": 1797
     },
     {
       "category": "source",
@@ -4277,8 +4458,8 @@
     {
       "category": "source",
       "path": "tools/test_launcher.cs",
-      "sha256": "7e9ed7240a24d050c4db86285f82779af52e3ae0b77f216952228ab7b708b471",
-      "size": 30526
+      "sha256": "8e9f570776477a468159c72ea4360d51cf836f6ee83b5794c636271a55391460",
+      "size": 32867
     },
     {
       "category": "source",
@@ -4403,8 +4584,8 @@
     {
       "category": "source",
       "path": "tools/test_package_launcher.py",
-      "sha256": "f0213b5a4e964040af95bfe9fa4b09f6f49a89efdca6a7cc506349a70ab86544",
-      "size": 6998
+      "sha256": "5dc0c47504a1fa07875b5f181b24b12337b00f884f74ed09527422a7a34daa31",
+      "size": 10422
     },
     {
       "category": "source",
@@ -4415,8 +4596,8 @@
     {
       "category": "source",
       "path": "tools/test_package_source.py",
-      "sha256": "e93371f44cab0dbb35d3e8878d5f4415eb3d9e382d64510dc4b3b588d8789d3c",
-      "size": 15026
+      "sha256": "f084a7747a426888590ee0e83a009f6383a18e367ec062ff79861e10621465c2",
+      "size": 15546
     },
     {
       "category": "source",
@@ -4457,8 +4638,8 @@
     {
       "category": "source",
       "path": "tools/test_recomplauncher.py",
-      "sha256": "3e81ad93198293d42e83e264089772fa3607f2bf055e8667e30e2750daa3d3dd",
-      "size": 4922
+      "sha256": "4f85fce5fbce3ec86da5cf5a4dd66c4b59e0264d4ba6deef6c0b8c89666b82bf",
+      "size": 4957
     },
     {
       "category": "source",
@@ -4547,8 +4728,8 @@
     {
       "category": "source",
       "path": "tools/test_setup_backend.py",
-      "sha256": "5bdefdc983ec51739ecfc2b12bbd3fe7876756901f45762c7e441439bdb136ec",
-      "size": 128403
+      "sha256": "2d792d59f366e01874240b77076e995fcbf53a92366cfad7bf181cfd027caebd",
+      "size": 131868
     },
     {
       "category": "source",

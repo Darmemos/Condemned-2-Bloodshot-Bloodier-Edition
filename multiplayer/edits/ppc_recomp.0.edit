@@ -1,0 +1,4 @@
+@@ 0 0
+extern "C" __declspec(dllimport) int C2CommunityDatabaseLoaded(unsigned);
+@@ 20171 0
+    if (!C2CommunityDatabaseLoaded(unsigned(r30))) { PPC_BARRIER(); goto loc_821158A4; }

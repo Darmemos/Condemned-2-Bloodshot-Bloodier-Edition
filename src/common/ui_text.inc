@@ -473,6 +473,7 @@
 {"Keep preparing", "Continuar preparación", "Continuer la préparation", "Continua preparazione"},
 {"Keep updating", "Continuar actualización", "Continuer la mise à jour", "Continua aggiornamento"},
 {"Launches your prepared copy.", "Inicia tu copia preparada.", "Lance votre copie préparée.", "Avvia la tua copia preparata."},
+{"Select Multiplayer in game, then press Home or F10 to sign in through the Guide. The relay sees your IP and gamertag.", "Elige Multijugador en el juego y pulsa Inicio (Home) o F10 para iniciar sesión en la Guía. El servidor ve tu IP y tu gamertag.", "Dans le jeu, choisissez Multijoueur, puis appuyez sur Début (Home) ou F10 pour vous connecter via le Guide. Le relais voit votre IP et votre gamertag.", "Seleziona Multigiocatore nel gioco e premi Home o F10 per accedere dalla Guida. Il server vede il tuo IP e il tuo gamertag."},
 {"Looking in assets…", "Buscando en assets…", "Recherche dans assets…", "Ricerca in assets…"},
 {"Minimize launcher", "Minimizar lanzador", "Réduire le lanceur", "Riduci launcher"},
 {"Not prepared", "Sin preparar", "Non préparé", "Non preparato"},

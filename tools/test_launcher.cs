@@ -247,6 +247,8 @@ namespace Condemned2
                 Check(organized.Arguments.Contains("support") && organized.WorkingDirectory==fixture,"organized worker keeps portable root for assets");
                 bool rejected=false; try { Launcher.Worker(fixture,"anything",null,null,null); } catch(ArgumentException) { rejected=true; }
                 Check(rejected,"unknown worker action rejected");
+                rejected=false; try { Launcher.Worker(fixture,"multiplayer",null,null,null); } catch(ArgumentException) { rejected=true; }
+                Check(rejected,"the launcher exposes only the normal launch action");
                 Check(Launcher.StateDirectory(fixture)==Path.Combine(fixture,"launcher"),"fresh state folder has visible launcher name");
                 Directory.CreateDirectory(Path.Combine(fixture,".launcher"));
                 Check(Launcher.StateDirectory(fixture)==Path.Combine(fixture,".launcher"),"existing legacy state stays supported");
@@ -288,12 +290,31 @@ namespace Condemned2
                 Check(!Find<Button>(renamed,"CheckUpdatesButton").IsEnabled && !Find<Button>(renamed,"InstallUpdateButton").IsEnabled,"update owns check and install controls");
                 Find<Button>(renamed,"CancelButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump(updateCancellation);
                 Check(renamed.Ready && !renamed.Busy,"cancelled update preserves existing Play state");
+                var hint=Find<TextBlock>(renamed,"ActionHint");
+                Check(hint.Text=="Launches your prepared copy.","regular packages retain the original Play hint");
+                string mpFolder=Path.Combine(fixture,"support","payload","multiplayer");
+                Directory.CreateDirectory(mpFolder);
+                File.WriteAllText(Path.Combine(mpFolder,"start.py"),"fixture only");
+                Mode("ready"); Pump(renamed.Run("status"));
+                var play=Find<Button>(renamed,"PrimaryButton");
+                Check(play.IsDefault && play.IsEnabled && play.Content.ToString()=="Play" && renamed.Window.FindName("MultiplayerButton")==null,"community package keeps one default Play button");
+                string englishHint=hint.Text;
+                Check(englishHint.Contains("Multiplayer") && englishHint.Contains("Home or F10") && englishHint.Contains("IP and gamertag"),"community help explains sign-in and relay disclosure");
+                Mode("ready"); Pump(renamed.Run("launch"));
+                Check(renamed.Ready && !renamed.Busy && renamed.Window.WindowState==WindowState.Minimized,"normal Play works with community support present");
                 Directory.CreateDirectory(Path.Combine(fixture,"game"));
                 foreach(var choice in new[]{new[]{"5","Jugar"},new[]{"4","Jouer"},new[]{"6","Gioca"},new[]{"1","Play"}}) {
                     File.WriteAllText(Path.Combine(fixture,"game","settings.toml"),"language = "+choice[0]+"\n[other]\nlanguage = 99\n");
                     Localization.ReadLanguage(fixture);
                     var button=Find<Button>(renamed,"PrimaryButton");Localization.Track(button);
                     Check(button.Content.ToString()==choice[1],"launcher follows root game language and can return to English");
+                    Localization.Track(hint);
+                    Check(hint.Text==Localization.Text(englishHint) && AutomationProperties.GetHelpText(button)==hint.Text,"community help and screen reader follow the game language");
+                    var translated=new Launcher(fixture,true); translated.PreviewState("fresh");
+                    Check(String.IsNullOrEmpty(AutomationProperties.GetHelpText(Find<Button>(translated,"PrimaryButton"))),"unprepared game has no community launch help");
+                    translated.RenderSnapshot(Path.Combine(fixture,"single-play-"+choice[0]+".png"),"ready",920,650);
+                    var help=Find<TextBlock>(translated,"ActionHint");
+                    Check(help.Text==hint.Text && help.ActualHeight>0 && help.TranslatePoint(new Point(0,help.ActualHeight),Find<ScrollViewer>(translated,"DetailsScroll")).Y<=0,"localized community hint fits above menu at minimum width");
                     var folderButton=Find<Button>(renamed,"BrowseGameFolderButton");Localization.Track(folderButton);
                     Check(folderButton.Content.ToString()==Localization.Text("Choose game _folder"),"folder action follows the selected language");
                     Check(AutomationProperties.GetName(folderButton)==Localization.Text("Choose the extracted folder containing default.xex."),"folder action accessible name follows the selected language");

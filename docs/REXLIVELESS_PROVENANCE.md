@@ -21,7 +21,9 @@ On 2026-11-29 the Bloodier Edition project owner confirmed that permission cover
 | nlohmann/json 3.11.3 | `third_party/rexliveless/third_party/nlohmann/json.hpp` | Niels Lohmann and contributors, MIT. Preserve the header's copyright/SPDX notice and the complete [3.11.3 MIT license](https://github.com/nlohmann/json/blob/v3.11.3/LICENSE.MIT). |
 | stb_image / stb_image_write | `third_party/rexliveless/third_party/stb` | Sean Barrett and contributors, dual MIT/public-domain terms included at the end of each header. Preserve those notices. |
 
-`assets/gamerpics/Jlnrtht.jpeg` is not referenced by the compiled asset table; omit it from the source candidate rather than exporting unused artwork with unverified provenance. No Guide sound WAVs are present or embedded in this candidate. Adding optional sounds later requires a separate provenance check.
+The compiled asset table omits `assets/gamerpics/Jlnrtht.jpeg`. Keep this unused artwork out of source exports because its provenance is unverified.
+
+The 0.2.2 candidate contained no Guide sounds. The current build embeds `third_party/rexliveless/assets/sounds/achievement.wav`, an original cue synthesized for the Crackdown port by its `tools/make_achievement_chime.py` generator. The file contains 1.20 seconds of stereo 48 kHz, 16-bit PCM. The source exporter allows only this WAV at this path with SHA-256 `1fce619a98d986b285bd80b6506c2ed5e3953deb780d851aaf049c111f3065bb`. Other Guide sounds require separate review.
 
 The font, icon, gamerpic and key images are compiled into the host executable. An audit that checks only loose files cannot establish that a binary contains no third-party presentation assets. These are separate from playable Condemned 2 disc content. The game-asset audit must still exclude retail executables, archives, cinematics, audio, textures, saves and shader caches from downloads.
 

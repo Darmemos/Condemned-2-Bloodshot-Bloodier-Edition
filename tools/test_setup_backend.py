@@ -397,6 +397,99 @@ class SetupTests(unittest.TestCase):
         for name in ("settings.toml", "saves/user.sav", "hdd/Content/profile.dat"):
             self.assertEqual((self.root / "game" / name).read_bytes(), b"preserve user data")
 
+    def community_fixture(self):
+        self.organized_windows()
+        archives = {"moves": FILES["Layer01.Arch02"], "hands": b"second archive"}
+        self.iso.write_bytes(image({**FILES, "Layer02.Arch02": archives["hands"]}))
+        self.expected["layer02.arch02"] = dict(path="Layer02.Arch02", size=len(archives["hands"]),
+                                                sha256=sha(archives["hands"]))
+        folder = self.root / "support/payload/multiplayer"
+        folder.mkdir(parents=True)
+        payload = {"start.py": b"", "gameplay.py": b"", "overlay_edits.json": b"{}", "Arch02.dll": b"fixture",
+                   "overlays.py": b"def generate(name, source, cancel):\n    cancel()\n    return name.encode() + source.read_bytes()\n"}
+        for name, data in archives.items():
+            payload[name + ".json"] = json.dumps(dict(source=sha(data), patch=sha(name.encode() + data))).encode()
+        files = []
+        for name, data in payload.items():
+            path = folder / name
+            path.write_bytes(data)
+            files.append(dict(path=path.relative_to(self.root).as_posix(), sha256=sha(data)))
+        backend.atomic_json(self.root / "support/package-manifest.json", dict(schema=1, files=files))
+        return folder, self.service.state / "multiplayer"
+
+    @unittest.skipIf(backend.LINUX, "Windows community multiplayer")
+    def test_one_play_with_community_payload(self):
+        folder, cache = self.community_fixture()
+        self.assertTrue(self.prepare()["ready"])
+        self.assertEqual(self.helpers.count("compiling"), 2)
+        self.assertEqual((cache / "moves.ranges").read_bytes(), b"moves" + FILES["Layer01.Arch02"])
+        self.assertEqual((cache / "hands.ranges").read_bytes(), b"handssecond archive")
+        self.assertFalse(list(folder.glob("*.ranges")))
+        with patch.object(backend.subprocess, "Popen") as launch, \
+             patch.object(backend, "module", side_effect=AssertionError("cache miss")):
+            self.service.launch()
+            self.assertEqual(launch.call_args.args[0], [str(self.root / "game/Condemned2.exe")])
+            env = launch.call_args.kwargs["env"]
+            self.assertEqual(env["BLOODSHOT_OVERLAY"], str(cache))
+            self.assertNotIn("REXGLUE_GUIDE_DATA", env)
+            self.assertNotIn("BLOODSHOT_GAME_BASE", env)
+            self.assertFalse((self.root / "Multiplayer").exists())
+            (folder / "overlay_edits.json").write_bytes(b"broken")
+            with self.assertRaisesRegex(backend.SetupError, "Damaged multiplayer file"):
+                self.service.launch()
+            folder.rename(folder.with_name("missing"))
+            with self.assertRaisesRegex(backend.SetupError, "Missing multiplayer folder"):
+                self.service.launch()
+            self.assertEqual(launch.call_count, 1)
+
+    @unittest.skipIf(backend.LINUX, "Windows community multiplayer")
+    def test_play_repairs_missing_or_corrupt_overlay(self):
+        _, cache = self.community_fixture()
+        self.prepare()
+        (cache / "hands.ranges").unlink()
+        moves = cache / "moves.ranges"
+        before = moves.stat()
+        with patch.object(backend.subprocess, "Popen") as launch:
+            self.service.launch()
+            self.assertEqual((cache / "hands.ranges").read_bytes(), b"handssecond archive")
+            self.assertEqual(moves.stat().st_ino, before.st_ino)
+            moves.write_bytes(b"damaged")
+            self.service.launch()
+            self.assertEqual(moves.read_bytes(), b"moves" + FILES["Layer01.Arch02"])
+            self.assertEqual(launch.call_count, 2)
+        self.assertEqual(self.helpers.count("compiling"), 2)
+
+    @unittest.skipIf(backend.LINUX, "Windows community multiplayer")
+    def test_failed_overlay_update_rolls_back_and_retries_without_disc(self):
+        _, cache = self.community_fixture()
+        with patch.object(self.service, "community_payload", return_value=None):
+            stage, before = self.runtime_update_fixture()
+        generator = Mock()
+        generator.generate.side_effect = [b"moves" + FILES["Layer01.Arch02"], b"invalid hands"]
+        with patch.object(backend, "module", return_value=generator), self.assertRaisesRegex(backend.SetupError, "verification: hands"):
+            self.service.prepare()
+        self.assertFalse(list(cache.iterdir()))
+        self.assertEqual((self.service.state / "active.json").read_bytes(), before["active"])
+        for name, contents in before["code"].items():
+            self.assertEqual((self.root / name).read_bytes(), contents)
+        self.assertTrue(self.service.prepare()["ready"])
+        self.assertEqual((cache / "hands.ranges").read_bytes(), b"handssecond archive")
+        self.assert_retail_unchanged(stage, before)
+
+    @unittest.skipIf(backend.LINUX, "Windows community multiplayer")
+    def test_redirected_overlay_cache_is_rejected(self):
+        _, cache = self.community_fixture()
+        outside = self.folder / "outside"
+        outside.mkdir()
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(cache), str(outside)], capture_output=True, check=True)
+        try:
+            with self.assertRaisesRegex(backend.SetupError, "linked|redirected"):
+                self.prepare()
+            self.assertEqual(list(outside.iterdir()), [])
+            self.assertFalse((self.service.state / "active.json").exists())
+        finally:
+            cache.rmdir()
+
     def test_legacy_metadata_stays_in_place(self):
         self.assertEqual(self.service.state, self.root / ".launcher")
         self.assertTrue(self.prepare()["ready"])
