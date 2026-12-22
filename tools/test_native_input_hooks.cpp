@@ -18,7 +18,9 @@ constexpr uint32_t kInventory = 0x40000, kWeapon = 0x50000;
 constexpr uint32_t kServer=0x60000;
 constexpr uint32_t kComponent=0x70000;
 constexpr uint32_t kMenu=0x80000;
+constexpr uint32_t kConnection=0x90000,kMission=0x91000,kCamera=0x92000,kServerPlayer=0x93000;
 constexpr uint32_t kPages[] = {kOutput, kPlayer, kManager, kInventory, kWeapon, kComponent, kServer+0xA000,
+    kConnection,kMission,kCamera,kServerPlayer,0x8292B000,0x82938000,0x82940000,0x8294D000,
     kMenu,0x82932000,0x82934000,0x82935000,0x82936000,0x8294C000,0x82964000};
 using MouseDelta = decltype(condemned2::ConsumeMouseDelta());
 MouseDelta pending;
@@ -124,6 +126,43 @@ void __imp__sub_823B0468(PPCContext& ctx,uint8_t* base) {
 
 namespace {
 void ResetNativePauseState() { simulation_paused.store(false);save_pause.store(SavePause::None);gun_melee_firearm.store(0);player_menu_owner.store(0);player_menu_until.store(0); }
+void CampaignWalkCases() {
+    using kernel::W8;
+    using kernel::W32;
+    using condemned2::CampaignWalkPlayer;
+    Reset();
+    Check(!CampaignWalkPlayer(),"ordinary gameplay flags alone cannot authorize walk speed");
+    W32(0x82938A58,kConnection);W32(kConnection,0x8201A5A0);W32(kConnection+0x298,4);
+    W32(0x82940E00,kOutput);W32(kOutput,0x82006BC0);W32(0x8292BB70,kComponent);
+    W32(0x82935230,kMission);
+    std::strcpy(reinterpret_cast<char*>(kernel::g_base+kMission+0x1C),"worlds\\sp\\mission_01\\m01.wld");
+    W32(0x8294DD10,kInventory);W32(0x8294DD14,kInventory+4);W32(kInventory,kServerPlayer);
+    W32(kServerPlayer,0x82030FD4);W32(kServerPlayer+4,1);W32(kServerPlayer+484,0x820384B4);W8(kServerPlayer+0xD4C,1);
+    W32(kPlayer+320,1);W32(kPlayer+208,kCamera);W32(kCamera+4,kPlayer);
+    Check(CampaignWalkPlayer()==kServerPlayer,"walk speed belongs to the active campaign player");
+    auto reject=[](uint32_t address,uint32_t value,const char* reason) {
+        const auto old=kernel::R32(address);
+        W32(address,value);
+        Check(!CampaignWalkPlayer(),reason);
+        W32(address,old);
+    };
+    reject(kConnection+0x298,2,"multiplayer connection");
+    reject(kComponent+0x278,4,"multiplayer server");
+    reject(kMission+0x1C,0,"local non-campaign world");
+    reject(0x829363CC,1,"fullscreen video");
+    reject(kCamera+604,1,"in-engine cinematic");
+    reject(kCamera+4,0,"unowned camera");
+    reject(kManager+4,0,"unowned input");
+    reject(kPlayer+0xF70,1,"blocking tutorial");
+    for(auto at:{kPlayer+371,kPlayer+552,kManager+60}) {
+        const auto old=kernel::R8(at);
+        W8(at,!old);Check(!CampaignWalkPlayer(),"suppressed player or disabled input");W8(at,old);
+    }
+    simulation_paused.store(true);Check(!CampaignWalkPlayer(),"paused campaign");
+    simulation_paused.store(false);Check(CampaignWalkPlayer()==kServerPlayer,"resumed campaign");
+    uncommitted_page=kCamera;Check(!CampaignWalkPlayer(),"unmapped camera");
+    ++passed;std::puts("PASS: campaign walk speed requires a live, manually controlled campaign player");
+}
 #ifndef C2_TEST_DIRECTION_CLEANUP
 #define C2_TEST_DIRECTION_CLEANUP 1
 #endif
@@ -286,6 +325,7 @@ int main() {
         Check(VirtualAlloc(kernel::g_base + page, 0x1000, MEM_COMMIT, PAGE_READWRITE) != nullptr,
               "commit test guest page");
 
+    CampaignWalkCases();
     DirectionCases();
 
     for(bool dedicated:{false,true})for(bool blocked:{false,true})for(bool exact_site:{false,true}) {

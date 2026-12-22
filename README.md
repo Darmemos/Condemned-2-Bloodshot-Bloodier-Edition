@@ -2,21 +2,24 @@
 
 An unofficial native PC recompilation of **Condemned 2: Bloodshot**, built with [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp). Bloodier Edition brings mouse and keyboard controls, PC settings, and a portable launcher to the original game.
 
-**[Downloads](#downloads)** · **[Installation](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[0.4.5 release notes](docs/RELEASE_NOTES_0.4.5.md)** · **[Report a bug](https://github.com/linkssy2/Condemned-2-Bloodshot-Bloodier-Edition/issues)**
+**[Downloads](#downloads)** · **[Installation](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[0.4.6 release notes](docs/RELEASE_NOTES_0.4.6.md)** · **[Report a bug](https://github.com/linkssy2/Condemned-2-Bloodshot-Bloodier-Edition/issues)**
 
 ![Bloodier Edition launcher with the game's menu artwork and integrated edition title](docs/images/launcher.png)
 
 > [!IMPORTANT]
-> **Version 0.4.5 is an early build. Expect bugs.** Selected scenes and features have been tested; a complete campaign playthrough and broad hardware testing are still outstanding. Back up your saves before trying a new build. HDR, native Linux and ultrawide support are experimental; Steam Deck has not been verified on hardware.
+> **Version 0.4.6 is an early build. Expect bugs.** Selected scenes and features have been tested; a complete campaign playthrough and broad hardware testing are still outstanding. Back up your saves before trying a new build. HDR, native Linux and ultrawide support are experimental; Steam Deck has not been verified on hardware.
 
-## New in 0.4.5
+## New in 0.4.6
+
+**Mouse wheel walk speed (campaign)** is off by default. Enable it in **Options → Controls** and choose **Apply**. Scroll down to slow your keyboard movement or up to return to normal speed. Hold **Ctrl** to walk at the slowest pace or **Shift** to sprint. Release the key to resume your selected pace.
+
+There are six speeds. The game saves the toggle and starts each session at normal speed. Controller movement, Fight Club and multiplayer are unchanged.
+
+## Included from 0.4.5
 
 Use one **Play** button for campaign and multiplayer. On Windows, select **Multiplayer** and press **Home** or **F10** to sign in to RexLiveless for friends, messages, game invites, achievement sync and leaderboards. The community relay handles matchmaking and gameplay. Choose **Xbox LIVE → Player Match** to host or join. To invite a friend, use the same community room and leave a public slot open. Leaving multiplayer restores the local profile and campaign settings. Read the [multiplayer guide](multiplayer/README.md) for account, privacy and connection details.
 
-The achievement notification now includes an animated badge and chime on both platforms. Linux retains its existing multiplayer implementation.
-
-> [!IMPORTANT]
-> **Use the manual upgrade steps for locally supplied 0.4.5 packages.** Public 0.4.1 also requires a manual update because its updater rejects `recomplauncher.json` before replacing anything. A 0.4.2 launcher can offer a later compatible release after it is published. Follow the [same-folder upgrade guide](docs/INSTALL.md#upgrading-to-045) to keep installed game data, saves and settings.
+The achievement notification includes an animated badge and chime on both platforms. Linux retains its existing multiplayer implementation.
 
 ## Included from 0.3
 
@@ -61,15 +64,17 @@ Open the [GitHub releases page](https://github.com/linkssy2/Condemned-2-Bloodsho
 
 | Package | Use |
 | --- | --- |
-| **Condemned2-BloodierEdition-0.4.5-Windows.zip** | Windows launcher, runtime, and bundled setup tools. |
-| **Condemned2-BloodierEdition-0.4.5-Linux-experimental.tar.gz** | Experimental native Linux launcher and runtime. |
-| **Condemned2-BloodierEdition-0.4.5-Source.zip** | Project source, the patched SDK, build instructions, and tests. For development. |
+| **Condemned2-BloodierEdition-0.4.6-Windows.zip** | Windows launcher, runtime, and bundled setup tools. |
+| **Condemned2-BloodierEdition-0.4.6-Linux-experimental.tar.gz** | Experimental native Linux launcher and runtime. |
+| **Condemned2-BloodierEdition-0.4.6-Source.zip** | Project source, the patched SDK, build instructions, and tests. For development. |
 
 The package set includes **SHA256SUMS.txt** for checking downloads. The source ZIP is not a playable installation. The releases page lists published builds; locally prepared packages are not offered by **Check for updates**.
 
 ## Getting started
 
-The steps below are for a **first installation**. To apply a 0.4.5 package manually, close the game and launcher, back up saves/settings, and merge the matching platform package's **contents into the same folder**, replacing matching package files. Keep **assets**, installation state, saves and settings; do not nest the archive's versioned folder or delete the existing installation. Open the updated launcher and choose **Prepare game**. See the [full upgrade steps](docs/INSTALL.md#upgrading-to-045).
+From 0.4.5, use **Check for updates → Install update** once 0.4.6 is published. Public 0.4.1 requires a manual upgrade.
+
+The steps below are for a **first installation**. To apply a 0.4.6 package manually, close the game and launcher, back up saves/settings, and merge the matching platform package's **contents into the same folder**, replacing matching package files. Keep **assets**, installation state, saves and settings; do not nest the archive's versioned folder or delete the existing installation. Open the updated launcher and choose **Prepare game**. See the [full upgrade steps](docs/INSTALL.md#upgrading-to-046).
 
 ### Windows
 
@@ -97,8 +102,8 @@ The package includes presentation artwork, fonts, and icons. It does **not** inc
 
 | Platform | Status |
 | --- | --- |
-| Windows 10/11 x64 | Primary 0.4.5 target; Direct3D 12 default, Direct3D 11 and Vulkan options |
-| Native Linux x86-64 | Experimental 0.4.5 build; separate native package |
+| Windows 10/11 x64 | Primary 0.4.6 target; Direct3D 12 default, Direct3D 11 and Vulkan options |
+| Native Linux x86-64 | Experimental 0.4.6 build; separate native package |
 | Steam Deck | Not yet validated on the device |
 
 The native Linux build uses SDL, FAudio and Vulkan through vkd3d. In a Preston Hotel test under WSL, the flashlight shadow setting worked at 720p on Mesa 25.2.8 software Vulkan. Mesa 23.2.1 showed a translucent hand and bright sleeve. Hardware Vulkan gameplay, Linux multiplayer, HDR, physical controllers and Steam Deck support remain unverified. Read the [Linux status and requirements](linux/README.md).

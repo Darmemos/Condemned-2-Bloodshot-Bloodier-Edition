@@ -100,8 +100,10 @@ TestIo& TestIO() { return test_io; }
 namespace logx { void Write(Level, const char*, ...) {} }
 int native_tutorial=-1;
 bool native_video=false;
+uint32_t campaign_player=0;
 unsigned tutorial_refreshes=0;
 namespace condemned2 {
+uint32_t CampaignWalkPlayer(){return campaign_player;}
 void RefreshTutorialInput(){++tutorial_refreshes;if(native_tutorial>=0)SetTutorialInput(native_tutorial!=0);}
 bool FullscreenVideoActive(){return native_video;}
 }
@@ -111,7 +113,7 @@ void Key(UINT key, bool down, bool repeat = false) { Message(down ? WM_KEYDOWN :
 void Pump() { thread_id = 1; auto q = posted; posted.clear(); for (auto m : q) Message(m); }
 void Reset(bool active = false) {
     condemned2::PublishSaveNotice(condemned2::SaveNoticeKind::None,{});
-    native_tutorial=-1;tutorial_refreshes=0;native_video=false;
+    native_tutorial=-1;tutorial_refreshes=0;native_video=false;campaign_player=0;
     thread_id = 1; condemned2::SetGuideInputOpen(false); condemned2::SetSettingsMenuOpen(false); Message(WM_KILLFOCUS); condemned2::SetGameplayInput(false);
     condemned2::SetTutorialInput(false);
     foreground = reinterpret_cast<HWND>(1); minimized = false; visible = true;
@@ -723,6 +725,75 @@ int main() {
     }
     Reset(true);Key('W',true);Key('S',true);p={};p.lx=-32768;p.ly=24000;condemned2::KeyboardPad(0,p);
     Check(p.lx==-32768 && p.ly==0,"opposed keyboard input cancels only its axis without normalizing physical movement");
+    {
+        using condemned2::InputAction;
+        auto scroll=[](int delta){Message(WM_MOUSEWHEEL,uintptr_t(uint16_t(delta))<<16);};
+        auto speed=[](int step){return 12000+(32767-12000)*step/5;};
+        Reset(true);campaign_player=101;
+        auto prefs=condemned2::GetInputPreferences();
+        Check(!prefs.wheel_walk_speed,"wheel walk speed defaults off");
+        Key('W',true);Poll();scroll(-120);
+        Check(Poll().ly==32767,"disabled campaign wheel has no movement effect");
+        Key('W',false);prefs.wheel_walk_speed=true;
+        Check(condemned2::SetInputPreferences(prefs),"enable campaign wheel speed");
+        toml::table saved;condemned2::SaveInputSettings(&saved);
+        condemned2::SetInputPreferences(condemned2::DefaultInputPreferences());
+        condemned2::LoadInputSettings(&saved);
+        Check(saved["wheel_walk_speed"].value_or(false)&&condemned2::GetInputPreferences().wheel_walk_speed,
+              "wheel speed toggle survives a settings round trip");
+        auto invalid=toml::parse("wheel_walk_speed='false'");condemned2::LoadInputSettings(&invalid);
+        Check(condemned2::GetInputPreferences().wheel_walk_speed,"invalid wheel toggle preserves the selected setting");
+        Key('W',true);Check(Poll().ly==32767,"enabled wheel starts at normal movement");
+        scroll(-60);Check(Poll().ly==32767,"partial wheel tick waits for a full notch");
+        scroll(60);scroll(-60);scroll(-60);Check(Poll().ly==speed(4),"signed partial wheel ticks cancel and accumulate");
+        for(int step=3;step>=0;--step) {
+            scroll(-120);p=Poll();
+            Check(p.ly==speed(step)&&!p.lx&&!p.buttons,"wheel down decreases movement one step without actions");
+        }
+        scroll(-360);Check(Poll().ly==12000,"wheel clamps to existing Walk speed");
+        scroll(240);Check(Poll().ly==speed(2),"two upward notches advance two steps");
+        Key('D',true);p=Poll();
+        Check(p.lx>0&&p.ly>0&&std::abs(movement_length(p)-native_axis(speed(2)))<movement_tolerance,
+              "wheel step preserves diagonal speed after native deadzone");
+        Key('D',false);clock_ms+=60;Key(VK_CONTROL,true);Check(Poll().ly==12000,"Walk overrides wheel speed");
+        Key(VK_CONTROL,false);clock_ms+=60;Key(VK_SHIFT,true);p=Poll();
+        Check(p.ly==32767&&p.buttons==input::kLeftShoulder,"Sprint uses full input and its native button");
+        Key(VK_SHIFT,false);clock_ms+=60;Check(Poll().ly==speed(2),"releasing modifiers restores selected speed");
+        save_pause();scroll(120);Check(!Poll().ly,"checkpoint pause suppresses movement");
+        condemned2::SetGameplayInput(true);Check(Poll().ly==speed(2),"checkpoint resumes held movement at the prior wheel step");
+        Key('W',false);clock_ms+=60;p={true,0,0,0,-24000,30000};condemned2::KeyboardPad(0,p);
+        Check(p.lx==-24000&&p.ly==30000,"wheel speed never scales controller-only movement");
+        Key('W',true);scroll(1200);Check(Poll().ly==32767,"wheel never exceeds normal movement");
+        scroll(-120);Check(Poll().ly==speed(4),"wheel immediately backs off upper limit");
+        scroll(-60);campaign_player=0;Check(Poll().ly==32767,"leaving campaign removes selected speed immediately");
+        scroll(-360);Check(Poll().ly==32767,"non-campaign scrolling leaves movement alone");
+        campaign_player=102;Poll();scroll(-60);
+        Check(Poll().ly==32767,"new campaign player inherits neither wheel step nor partial ticks");
+        scroll(-60);Check(Poll().ly==speed(4),"new campaign accepts fresh wheel input");
+        campaign_player=103;Check(Poll().ly==32767,"direct player change resets wheel speed");
+
+        Reset(true);campaign_player=101;
+        prefs.bindings[size_t(InputAction::MoveForward)]={0,'U'};
+        prefs.bindings[size_t(InputAction::Walk)]={0,'O'};
+        prefs.bindings[size_t(InputAction::Sprint)]={0,'Y'};
+        Check(condemned2::SetInputPreferences(prefs),"alternate movement modifiers accepted");
+        Poll();scroll(-240);Key('U',true);Check(Poll().ly==speed(3),"wheel adjusts rebound forward movement from idle");
+        Key('O',true);Check(Poll().ly==12000,"alternate Walk overrides wheel speed");
+        Key('O',false);clock_ms+=60;Key('Y',true);p=Poll();
+        Check(p.ly==32767&&p.buttons==input::kLeftShoulder,"alternate Sprint restores full input");
+        Key('Y',false);clock_ms+=60;
+        condemned2::ObserveCameraInput(101,true);scroll(-120);Check(Poll().ly==32767,"camera focus retains full axis range");
+        condemned2::ObserveCameraInput(101,false);
+        Check(Poll().ly==speed(3),"camera scrolling cannot alter the selected step");
+        Key('U',false);clock_ms+=60;Poll();
+        condemned2::SetSettingsMenuOpen(true);scroll(-120);condemned2::SetSettingsMenuOpen(false);Poll();
+        condemned2::SetGuideInputOpen(true);scroll(-120);condemned2::SetGuideInputOpen(false);Poll();
+        Key('U',true);Check(Poll().ly==speed(3),"settings and Guide scrolling stay out of campaign movement");
+        Key('U',false);prefs.wheel_walk_speed=false;condemned2::SetInputPreferences(prefs);
+        Key('U',true);Poll();scroll(-120);Check(Poll().ly==32767,"turning wheel speed off restores normal movement");
+        Key('U',false);prefs.wheel_walk_speed=true;condemned2::SetInputPreferences(prefs);
+        Key('U',true);Check(Poll().ly==32767,"re-enabling wheel speed starts fresh");
+    }
     Reset(true); Key('I',true); Key('J',true); p=Poll(); Check(p.ry == 32767 && p.rx == -32767,"IJKL right stick fallback");
     Reset(true); Key('Z',true); Key('C',true); p=Poll(); Check(!p.left_trigger && !p.right_trigger,"unbound Z and C do not synthesize trigger fallbacks");
     condemned2::SetMeleeInput(false);p=Poll();Check(!p.left_trigger&&!p.right_trigger,"unbound Z and C stay neutral with firearms");

@@ -57,6 +57,7 @@ struct InputPreferences {
     std::array<InputBinding, kInputActionCount> bindings{};
     ControllerPrompts controller_prompts = ControllerPrompts::Auto;
     bool fist_upgrades_visible = true;
+    bool wheel_walk_speed = false;
 };
 // First keyboard binding, excluding mouse buttons; zero means unbound.
 uint32_t KeyboardBindingKey(const InputPreferences& preferences, InputAction action);

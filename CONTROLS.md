@@ -64,6 +64,8 @@ Refresh appears in the LAN server list. Match Settings and Change Mode switch be
 | Quick Save | F5 |
 | Quick Load | F9 |
 
+**Mouse wheel walk speed (campaign)** is off by default in **Options → Controls**. Turn it on to adjust keyboard movement in six steps. Scroll down to slow down or up to return to normal speed. Hold **Ctrl** to walk at the slowest pace or **Shift** to sprint. Releasing the key restores your selected pace. The toggle is saved. Each new session starts at normal speed.
+
 **Gun melee** is a separate action and can be rebound. It uses the native gun-bash path while a supported firearm is held. Q remains the hook modifier; it is not the dedicated gun-melee binding.
 
 Unsupported Lean actions are not shown in the controls list.

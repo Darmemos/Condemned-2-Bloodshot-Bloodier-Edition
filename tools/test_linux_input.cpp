@@ -12,6 +12,8 @@ namespace app {Settings& Get(){static Settings value;return value;}}
 namespace input {int KeyboardPort(){return 0;}}
 namespace condemned2 {
 bool test_video_active=false;
+uint32_t test_campaign_player=0;
+uint32_t CampaignWalkPlayer(){return test_campaign_player;}
 bool FullscreenVideoActive(){return test_video_active;}
 void RefreshTutorialInput(){} SDL_Cursor* MenuCursor(){return nullptr;}
 }
@@ -40,6 +42,21 @@ int main(){
     // logic after the native capture state is established by its platform owner.
     condemned2::captured=true;condemned2::released_cursor=false;
     Key('W',true);Check(Poll().ly>0,"movement survives native SDL platform branch");
+    {
+        auto scroll=[](int delta){condemned2::KeyboardMessage(app::window,WM_MOUSEWHEEL,uintptr_t(uint16_t(delta))<<16,0,nullptr);};
+        auto prefs=condemned2::GetInputPreferences();
+        condemned2::test_campaign_player=101;Poll();scroll(-120);
+        Check(Poll().ly==32767,"Linux wheel speed defaults off");
+        Key('W',false);prefs.wheel_walk_speed=true;
+        Check(condemned2::SetInputPreferences(prefs),"enable Linux campaign wheel speed");
+        Key('W',true);Poll();scroll(-60);Check(Poll().ly==32767,"Linux partial wheel tick waits");
+        scroll(-60);Check(Poll().ly==12000+(32767-12000)*4/5,"Linux signed wheel ticks slow campaign movement");
+        scroll(-480);Check(Poll().ly==12000,"Linux wheel reaches Walk speed");
+        scroll(120);Check(Poll().ly==12000+(32767-12000)/5,"Linux wheel up increases speed");
+        condemned2::test_campaign_player=0;Check(Poll().ly==32767,"Linux campaign exit clears wheel speed");
+        scroll(-240);Check(Poll().ly==32767,"Linux non-campaign movement ignores wheel");
+        condemned2::SetInputPreferences(condemned2::DefaultInputPreferences());
+    }
     Key('W',false);SDL_Delay(55);Poll();
     condemned2::ObserveForensicQuestions(1,true,condemned2::ForensicInputMode::Examine);
     condemned2::KeyboardMessage(app::window,WM_RBUTTONDOWN,0,0,nullptr);

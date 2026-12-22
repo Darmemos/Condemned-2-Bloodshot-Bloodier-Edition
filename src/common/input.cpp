@@ -88,6 +88,11 @@ bool title_consumed = false;
 bool absolute_valid = false;
 int32_t absolute_x = 0, absolute_y = 0;
 InputPreferences preferences = DefaultInputPreferences();
+constexpr int kWalkStrength = 12000, kFullStrength = 32767, kWalkIntervals = 5;
+struct WheelWalk {
+    uint32_t player = 0;
+    int step = kWalkIntervals, remainder = 0;
+} wheel_walk;
 std::atomic<PromptDevice> prompt_device{PromptDevice::KeyboardMouse};
 input::PadFamily prompt_family = input::PadFamily::Xbox;
 bool pointer_position_valid = false;
@@ -245,6 +250,7 @@ void ResetToolWheel() {
 }
 void ClearMouse() {
     save_hotkey = SaveHotkey::None;
+    wheel_walk.remainder = 0;
     motion = {};
     antenna_active=antenna_mouse_owned=false;antenna_motion=antenna_position={};
     ResetToolWheel();
@@ -366,6 +372,22 @@ void QueueMenuMouse(MenuMouseKind kind, int x, int y, int delta = 0) {
     else menu_events[menu_event_count++] = event;
 }
 bool WantCapture() { return raw_ready && gameplay && !released_cursor && !Blocked(true); }
+bool WheelWalkAllowed() {
+    return preferences.wheel_walk_speed && captured && !tutorial && !fullscreen_video &&
+        !forensic_owner && !camera_owner && !tool_component && !antenna_active &&
+        !save_paused && !capture_key && WantCapture();
+}
+int KeyboardMoveStrength() {
+    // Validate the campaign owner on the guest input path, including after a
+    // pause or a mode switch. Only the toggle is persisted across sessions.
+    if (!WheelWalkAllowed()) {
+        wheel_walk.remainder = 0;
+        return kFullStrength;
+    }
+    const uint32_t player = CampaignWalkPlayer();
+    if (player != wheel_walk.player) wheel_walk = {player};
+    return kWalkStrength + (kFullStrength - kWalkStrength) * wheel_walk.step / kWalkIntervals;
+}
 void TraceCapture(const char* site) {
     if (!TraceEnabled()) return;
     const uint32_t blocked = Blocked(true);
@@ -856,6 +878,7 @@ bool SetInputPreferences(const InputPreferences& value, std::string* error) {
             owner[key] = int(i);
         }
     }
+    if (preferences.wheel_walk_speed != value.wheel_walk_speed) wheel_walk = {};
     preferences = value;
     PublishGpsPromptKeys();
     ReleaseInteractHold();
@@ -1029,6 +1052,7 @@ void LoadInputSettings(const void* value) {
     if (auto v = table["mouse_sensitivity"].value<double>(); v && std::isfinite(*v) && *v > 0 && *v <= 0.1)
         preferences.sensitivity = float(*v);
     if (auto v = table["mouse_invert_y"].value<bool>()) preferences.invert_y = *v;
+    if (table["wheel_walk_speed"].is_boolean()) preferences.wheel_walk_speed = *table["wheel_walk_speed"].value<bool>();
     if (table["auto_aim"].is_boolean()) preferences.auto_aim = *table["auto_aim"].value<bool>();
     if(auto v=table["controller_prompts"].value<uint32_t>();v&&*v<=uint32_t(ControllerPrompts::Nintendo))
         preferences.controller_prompts=ControllerPrompts(*v);
@@ -1066,6 +1090,7 @@ void SaveInputSettings(void* value) {
     auto& table = *static_cast<toml::table*>(value);
     table.insert_or_assign("mouse_sensitivity", double(preferences.sensitivity));
     table.insert_or_assign("mouse_invert_y", preferences.invert_y);
+    table.insert_or_assign("wheel_walk_speed", preferences.wheel_walk_speed);
     table.insert_or_assign("auto_aim", preferences.auto_aim);
     table.insert_or_assign("controller_prompts",int64_t(preferences.controller_prompts));
     table.insert_or_assign("fist_upgrades_visible",preferences.fist_upgrades_visible);
@@ -1167,6 +1192,13 @@ bool KeyboardMessage(void*, uint32_t message, uintptr_t key, intptr_t flags, int
         const app::HostWindow active = static_cast<app::HostWindow>(app::Window());
         if (short(HIWORD(key)) && active && app::FocusedWindow() == active && !app::Minimized(active) && app::Visible(active))
             SetPromptDevice(PromptDevice::KeyboardMouse);
+        if (wheel_walk.player && WheelWalkAllowed()) {
+            // Both Win32 and the SDL bridge report 120 units per notch.
+            const int ticks = wheel_walk.remainder + short(HIWORD(key));
+            wheel_walk.step = std::clamp(wheel_walk.step + ticks / 120, 0, kWalkIntervals);
+            wheel_walk.remainder = ticks % 120;
+            return false;
+        }
 #ifdef _WIN32
         POINT position{short(LOWORD(flags)), short(HIWORD(flags))};
         if (short(HIWORD(key)) && window && ScreenToClient(window, &position))
@@ -1389,7 +1421,9 @@ void KeyboardPad(int port, input::Pad& pad) {
             if (actions[i].button && action_held(InputAction(i))) pressed |= actions[i].button;
         bool left = action_held(InputAction::MoveLeft), right = action_held(InputAction::MoveRight);
         bool up = action_held(InputAction::MoveForward), down = action_held(InputAction::MoveBackward);
-        int strength = action_held(InputAction::Walk) ? 12000 : 32767;
+        int strength = KeyboardMoveStrength();
+        if (action_held(InputAction::Walk)) strength = kWalkStrength;
+        else if (action_held(InputAction::Sprint)) strength = kFullStrength;
         if (left || right) pad.lx = int16_t((int(right) - int(left)) * strength);
         if (up || down) pad.ly = int16_t((int(up) - int(down)) * strength);
         if (left != right || up != down) {

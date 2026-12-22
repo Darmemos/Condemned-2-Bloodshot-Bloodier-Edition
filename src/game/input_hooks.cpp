@@ -1,4 +1,5 @@
 #include "xdk/hle.h"
+#include "campaign_player.h"
 #include "common/input.h"
 #include "input_hooks.h"
 #include "app/host_window.h"
@@ -42,13 +43,17 @@ bool ClientInputContext() {
     return InputRange(0x829644F8,4) && InputRange(0x82932814,4) &&
         kernel::R32(0x82932814) && kernel::R32(0x829644F8)==kernel::R32(0x82932814);
 }
-bool LocalInputPlayer(uint32_t player) {
-    if(!player||(player&3)||!InputRange(0x829343AC,4))return false;
+uint32_t PrimaryInputPlayer() {
+    if(!InputRange(0x829343AC,4))return 0;
     const uint32_t manager=kernel::R32(0x829343AC);
-    if(!manager||(manager&3)||manager>UINT32_MAX-620||!InputRange(manager+604,16))return false;
+    if(!manager||(manager&3)||manager>UINT32_MAX-620||!InputRange(manager+604,16))return 0;
+    // Exact 822CFE88/822DCCA8 local-player lookup; the first nonnull entry wins.
     for(uint32_t offset=604;offset<620;offset+=4)
-        if(const uint32_t entry=kernel::R32(manager+offset))return entry==player;
-    return false;
+        if(const uint32_t entry=kernel::R32(manager+offset))return (entry&3)?0:entry;
+    return 0;
+}
+bool LocalInputPlayer(uint32_t player) {
+    return player && PrimaryInputPlayer()==player;
 }
 void PublishGunMeleeWeapon(uint32_t player,uint32_t weapon) {
     const uint64_t identity=player&&weapon?(uint64_t(player)<<32)|weapon:0;
@@ -100,16 +105,10 @@ bool SaveOnlyPause() {
 }
 bool BlockingTutorial() {
     if(!InputRange(0x82936328,4)||!InputRange(0x829363E4,1)||
-       kernel::R32(0x82936328)!=2||kernel::R8(0x829363E4)||!InputRange(0x829343AC,4))return false;
-    const uint32_t manager=kernel::R32(0x829343AC);
-    if(!manager||(manager&3)||manager>UINT32_MAX-620||!InputRange(manager+604,16))return false;
-    // Exact 822CFE88/822DCCA8 local-player lookup; the first nonnull entry wins.
-    for(uint32_t offset=604;offset<620;offset+=4) {
-        const uint32_t player=kernel::R32(manager+offset);if(!player)continue;
-        // 8231765C stores this blocking command; 823058C8 clears it on dismiss.
-        return !(player&3)&&player<=UINT32_MAX-0xF74&&InputRange(player+0xF70,4)&&kernel::R32(player+0xF70)!=0;
-    }
-    return false;
+       kernel::R32(0x82936328)!=2||kernel::R8(0x829363E4))return false;
+    const uint32_t player=PrimaryInputPlayer();
+    // 8231765C stores this blocking command; 823058C8 clears it on dismiss.
+    return player&&player<=UINT32_MAX-0xF74&&InputRange(player+0xF70,4)&&kernel::R32(player+0xF70)!=0;
 }
 }
 
@@ -209,6 +208,18 @@ bool FullscreenVideoActive() {
         for (uint32_t layer=0; layer<4; ++layer)
             if (kernel::R32(frontend+56+24*layer)==3 && kernel::R32(frontend+172+24*layer)) return true;
     return state==2 && InputRange(0x829363CC,4) && kernel::R32(0x829363CC)!=0;
+}
+uint32_t CampaignWalkPlayer() {
+    // A campaign server player can stay alive while a movie or scripted camera owns input.
+    const uint32_t identity=campaign::Player();
+    if(!identity||!Gameplay()||FullscreenVideoActive())return 0;
+    const uint32_t player=PrimaryInputPlayer();
+    if(!InputRange(player,0xF74)||kernel::R32(player+320)!=1||kernel::R8(player+371)||
+       kernel::R32(player+376)||kernel::R8(player+552)||kernel::R32(player+0xF70))return 0;
+    const uint32_t camera=kernel::R32(player+208),input=kernel::R32(player+260);
+    if((camera&3)||!InputRange(camera,608)||kernel::R32(camera+4)!=player||kernel::R32(camera+604)||
+       (input&3)||!InputRange(input,61)||kernel::R32(input+4)!=player||!kernel::R8(input+60))return 0;
+    return identity;
 }
 // Frontend draws continue after the camera and player HUD callbacks stop.
 // Refresh the same authoritative title-state predicate on that surviving path.

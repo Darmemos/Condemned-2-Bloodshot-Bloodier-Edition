@@ -201,7 +201,8 @@ bool SameGraphics(const condemned2::Graphics& a, const condemned2::Graphics& b) 
     return fields(a) == fields(b);
 }
 bool SameControls(const condemned2::InputPreferences& a, const condemned2::InputPreferences& b) {
-    if (a.sensitivity != b.sensitivity || a.invert_y != b.invert_y || a.auto_aim != b.auto_aim) return false;
+    if (a.sensitivity != b.sensitivity || a.invert_y != b.invert_y || a.auto_aim != b.auto_aim ||
+        a.wheel_walk_speed != b.wheel_walk_speed) return false;
     for (size_t i=0;i<a.bindings.size();++i)
         if (a.bindings[i].primary != b.bindings[i].primary || a.bindings[i].alternate != b.bindings[i].alternate) return false;
     return true;
@@ -622,7 +623,7 @@ int main() {
     Reset();settings_pointer=true;
     Check(ClosePcSettingsForNativeMenu(true)&&!opened&&browse_preview&&!settings_pointer&&SameLive(initial_live)&&!save_calls,
           "clean category hover returns to preview without applying settings or leaving native Options");
-    for(int change=0;change<7;++change){
+    for(int change=0;change<8;++change){
         Reset();settings_pointer=true;
         if(change==0)draft.scale=150;
         if(change==1)draft.view.weapon_fov_percent=130;
@@ -631,6 +632,7 @@ int main() {
         if(change==4)controls.invert_y=true;
         if(change==5)controls.auto_aim=false;
         if(change==6)controls.bindings[0].alternate='Z';
+        if(change==7)controls.wheel_walk_speed=true;
         const auto desired_graphics=draft;const auto desired_controls=controls;
         Check(!ClosePcSettingsForNativeMenu(true)&&opened&&settings_pointer&&SameGraphics(draft,desired_graphics)&&
               SameControls(controls,desired_controls)&&SameLive(initial_live)&&!save_calls,
@@ -1053,6 +1055,7 @@ int main() {
           "unified Controls contains every binding under its one outer scrolling page without a subsection or nested viewport");
     click(700,260);Check(native_draft.crosshairs&&!GetNativeOptionsState().values.crosshairs&&!save_calls,"new Controls stages native targeting crosshairs");
     controls.auto_aim=false;native_draft.sound_fx=.2;native_draft.gamma=.7;controls.sensitivity=.004f;controls.bindings[0].primary='U';
+    controls.wheel_walk_speed=true;
     const auto native_before_reset=native_draft;click(468,674);
     Check(SameControls(controls,DefaultInputPreferences())&&native_draft==native_before_reset&&!save_calls,
           "Reset PC controls stages only known host defaults, preserving every native controller preference");
@@ -1593,6 +1596,15 @@ int main() {
     Check(draft.audio_output==audio::kOutputStereo,"controller changes Audio output through the actual cycle");
     pad_press(input::kB);
     Check(!opened&&!save_calls&&SameLive(initial_live),"Audio Back discards staged volume and speaker edits");
+    for(bool in_main:{false,true}) {
+        pad_open(1,in_main);
+        pad_reach(body_window()->GetID("Mouse wheel walk speed (campaign)"));
+        pad_press(input::kA);
+        Check(controls.wheel_walk_speed&&!live_controls.wheel_walk_speed&&!save_calls,
+              "wheel walk speed defaults off and stages from main and pause Controls");
+        Apply();
+        Check(live_controls.wheel_walk_speed&&save_calls==1,"Apply saves the wheel walk speed preference");
+    }
     pad_open(1);
     pad_reach(last_binding_ids[0]);
     const auto last_action=kInputActionCount-1;

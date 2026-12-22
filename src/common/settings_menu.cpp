@@ -1080,6 +1080,7 @@ void ControlsPage(float scale) {
     if (ImGui::SliderFloat("##sensitivity", &multiplier, 0.1f, 5.0f, "%.2fx", ImGuiSliderFlags_AlwaysClamp))
         controls.sensitivity = multiplier * 0.002f;
     localized_ui::Checkbox("Invert mouse Y", &controls.invert_y);
+    localized_ui::Checkbox("Mouse wheel walk speed (campaign)", &controls.wheel_walk_speed);
     localized_ui::TextWrapped("Select a binding to change it. Cancel leaves it unchanged.");
     ImGui::Spacing();
     if (ImGui::BeginTable("bindings", 3, ImGuiTableFlags_SizingFixedFit, {660 * scale, 0})) {
@@ -1272,6 +1273,7 @@ bool ClosePcSettingsForNativeMenu(bool hovering) {
         const auto live_controls = GetInputPreferences();
         if (draft != ReadGraphics() || controls.sensitivity != live_controls.sensitivity ||
             controls.invert_y != live_controls.invert_y || controls.auto_aim != live_controls.auto_aim ||
+            controls.wheel_walk_speed != live_controls.wheel_walk_speed ||
             controls.controller_prompts != live_controls.controller_prompts ||
             controls.fist_upgrades_visible != live_controls.fist_upgrades_visible ||
             !std::equal(controls.bindings.begin(),controls.bindings.end(),live_controls.bindings.begin(),

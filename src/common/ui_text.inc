@@ -94,6 +94,7 @@
 {"Text language", "Idioma del texto", "Langue du texte", "Lingua del testo"},
 {"Mouse sensitivity", "Sensibilidad del ratón", "Sensibilité de la souris", "Sensibilità mouse"},
 {"Invert mouse Y", "Invertir eje Y del ratón", "Inverser Y de la souris", "Inverti Y del mouse"},
+{"Mouse wheel walk speed (campaign)", "Velocidad de marcha con la rueda (campaña)", "Vitesse de marche à la molette (campagne)", "Velocità di camminata con la rotella (campagna)"},
 {"Action", "Acción", "Action", "Azione"},
 {"Primary", "Principal", "Principale", "Principale"},
 {"Alternate", "Alternativa", "Secondaire", "Alternativa"},

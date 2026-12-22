@@ -27,8 +27,8 @@
     {
       "category": "source",
       "path": "CONTROLS.md",
-      "sha256": "894d7c18c2305b4cb0f5fecd79461073346c11424cef5766440fa081a8c9f537",
-      "size": 12535
+      "sha256": "e0d5c179dae7b206d524344003096e797235530a0d7a947666088c47415550dd",
+      "size": 12907
     },
     {
       "category": "source",
@@ -45,8 +45,8 @@
     {
       "category": "source",
       "path": "README.md",
-      "sha256": "dcefa501be8a7a111c2cf9a20ae29b6efa5afc78caecc7f0d5eb845dbf11cd79",
-      "size": 16147
+      "sha256": "0231fefad8c72d67044814c9af3764f0ad03d3eb109a02ec2de9fa83faab7650",
+      "size": 16347
     },
     {
       "category": "source",
@@ -261,7 +261,7 @@
     {
       "category": "source",
       "path": "docs/INSTALL.md",
-      "sha256": "f8ba5a133cf0c590fbcbe80efe1517f792129d588143b859f169b28a166603de",
+      "sha256": "4dab303f8953d5babbd8f935f4d8fc39b03ecebe0983abfabe519cf0a06b4f94",
       "size": 22054
     },
     {
@@ -350,6 +350,12 @@
     },
     {
       "category": "source",
+      "path": "docs/RELEASE_NOTES_0.4.6.md",
+      "sha256": "c66ea1a89016048c86757d423b0328b7de0792088875c66e4c7af9a63a754613",
+      "size": 1647
+    },
+    {
+      "category": "source",
       "path": "docs/RELEASE_NOTES_0.4.md",
       "sha256": "f139d877cbf3d1e2e5f8f35c79fce765f161bb3f1d444d0785d95eae4cc20e9b",
       "size": 3172
@@ -384,7 +390,7 @@
     {
       "category": "source",
       "path": "launcher/Launcher.cs",
-      "sha256": "67f86d0f20fbd1767df7b26be7bcedbd5bd1c0ba8f7dd296fabf3e8a6056a4fd",
+      "sha256": "3c7a3461887a06904a4878195a3f2356dc72bcb7ee6c8feba8cbf11529466c48",
       "size": 52145
     },
     {
@@ -396,14 +402,14 @@
     {
       "category": "source",
       "path": "launcher/MainWindow.xaml",
-      "sha256": "2265c5eb42fa4d7a847b9fc0b7158cf9baadaeff837de601078af6f2e171d2b0",
+      "sha256": "1e783c59afafc26fd5a5548341dc489712ec8fd1eb55283e519fd66642c34bcb",
       "size": 16403
     },
     {
       "category": "source",
       "path": "launcher/README.md",
-      "sha256": "17b093fdcae826ac11be0b235f33fd60c8c0cf42642ed90ea2bf687565450e85",
-      "size": 9244
+      "sha256": "c1ed24157e107815132d2242e2089afaae6e954d3ec6637c825b564d2870f794",
+      "size": 9548
     },
     {
       "category": "source",
@@ -460,8 +466,8 @@
     {
       "category": "source",
       "path": "launcher/linux/README.md",
-      "sha256": "9040d1cd97e37769f56cb95f004910102c7092d049650d45d94d8fa5e3150301",
-      "size": 9693
+      "sha256": "333c5a0d7c2b9f5c653b795c7377e3b56adf0381ac038d41f8cb84564060c62d",
+      "size": 9997
     },
     {
       "category": "source",
@@ -478,7 +484,7 @@
     {
       "category": "source",
       "path": "launcher/linux/launcher.py",
-      "sha256": "acd35a5a0d6e05a59127af7a258e5bc66c50ea456ffef8a3887ded6f5b76fe0e",
+      "sha256": "32b81f0cd015148fa513dd2cbc54c02c81f2d7de10ef24d52f2bdbc2f2915d0c",
       "size": 53460
     },
     {
@@ -526,7 +532,7 @@
     {
       "category": "source",
       "path": "launcher/release_updates.py",
-      "sha256": "73b29e3bd898f3b711898d5ce282054e753154321defcf40ff963399cdca8615",
+      "sha256": "8352e39264b236cc4f14074994176fe79078de1aa12ee1e4fb051996e4cc860e",
       "size": 5020
     },
     {
@@ -544,8 +550,8 @@
     {
       "category": "source",
       "path": "linux/README.md",
-      "sha256": "eef74bb6a055291eb437a9b47ae3801fb7c3aae50f14126ba619029e881798dc",
-      "size": 12799
+      "sha256": "df7a8f76d102ae94c57c142277694c716fb0b34b65685b3395898bcabc3eb7d5",
+      "size": 13103
     },
     {
       "category": "source",
@@ -1962,14 +1968,14 @@
     {
       "category": "source",
       "path": "src/common/input.cpp",
-      "sha256": "31f4836c3f2d76d5ef0ad60b1c1ab6a6b8433686c038471b80b30eaa5992ba51",
-      "size": 74307
+      "sha256": "5a4e2a68c780a8109e776e0e5e31c8f417e1208de4f7b13e2cf3eaab970ad606",
+      "size": 76081
     },
     {
       "category": "source",
       "path": "src/common/input.h",
-      "sha256": "903e6928fce5489e97de61b8dc2ca78eeb13d0d866a26525f65af0b6b0cf905c",
-      "size": 6364
+      "sha256": "e1c217b95979f7e5454d826b3d2d6359eac758d1ca9ce8bc2d28f618e8c101cf",
+      "size": 6399
     },
     {
       "category": "source",
@@ -2059,8 +2065,8 @@
     {
       "category": "source",
       "path": "src/common/settings_menu.cpp",
-      "sha256": "8bc7575626b5d3e37d304209b401e2991d4e6fe0185c725b2d5d60c338eb7f8a",
-      "size": 93392
+      "sha256": "95bde7f6c13bcfa7c7a30109dcbb84c0628cc68a66147931b8e8c8b2471e7cdb",
+      "size": 93562
     },
     {
       "category": "source",
@@ -2167,8 +2173,8 @@
     {
       "category": "source",
       "path": "src/common/ui_text.inc",
-      "sha256": "738cab8ee1c272e55e2bf915ecc8dcb62c0960e74f5bc4cd5554331266a801ef",
-      "size": 80826
+      "sha256": "89662178e74ccf3301e0bfb52a06c6fec9a5908590481ef84cf4f9ef367bd25c",
+      "size": 81011
     },
     {
       "category": "source",
@@ -2360,14 +2366,14 @@
     {
       "category": "source",
       "path": "src/game/input_hooks.cpp",
-      "sha256": "00175854bcf14bef5957cf8f94f9145407fcae0cd32b6f48e15e0f5595e9121b",
-      "size": 13641
+      "sha256": "89d625dcbbb2eed0a8494ff8fde2f126ab561e61ac11c1d3b8de1909b0729ee5",
+      "size": 14203
     },
     {
       "category": "source",
       "path": "src/game/input_hooks.h",
-      "sha256": "9433f81542ca1ffbbee55d5cd5479574ad3b9e4b1297ada4b95fd95ed128a4c6",
-      "size": 223
+      "sha256": "bffd47035cfb697a416c42b6235c03c05704b42aa9fcd51caea84a439db8d2c3",
+      "size": 279
     },
     {
       "category": "source",
@@ -4452,8 +4458,8 @@
     {
       "category": "source",
       "path": "tools/test_keyboard_input.cpp",
-      "sha256": "d889d30fb87f243166497ef167d0205b9fa4bde7a4e2012a07b1e54559dc5865",
-      "size": 140324
+      "sha256": "e32c885c83665837fca62f4aeebcc2d63d062289fff5e7eb50b28f6ee8e5f8b5",
+      "size": 145824
     },
     {
       "category": "source",
@@ -4476,8 +4482,8 @@
     {
       "category": "source",
       "path": "tools/test_linux_input.cpp",
-      "sha256": "b4aef7b0511c921304f0513289758c134b014f4d583b6a998dadec2615d17386",
-      "size": 14354
+      "sha256": "5babf3b89d3d769fe532a8682a6a0e2d4f771601eba2550d3648aab46ced73d6",
+      "size": 15602
     },
     {
       "category": "source",
@@ -4530,8 +4536,8 @@
     {
       "category": "source",
       "path": "tools/test_native_input_hooks.cpp",
-      "sha256": "d1f7e88240cb1eee122ae314bf6126ab36ad631dfe2703f49620b3287bdb58a9",
-      "size": 37319
+      "sha256": "3a6f82f20212b6bee87d5b6c4c7c6bbea8d8acf052425eeb2d1dd54acf21072a",
+      "size": 39618
     },
     {
       "category": "source",
@@ -4716,8 +4722,8 @@
     {
       "category": "source",
       "path": "tools/test_settings_menu.cpp",
-      "sha256": "ed6904b5223ebe96685e6aedbd0be8c8a10582ac78e32e21373d394638fbd8a2",
-      "size": 180451
+      "sha256": "fe6c4ef7fdd2b5fc9bbed8381223549c3beed20aa9ae5259c4d634b11d27b8b5",
+      "size": 181084
     },
     {
       "category": "source",
