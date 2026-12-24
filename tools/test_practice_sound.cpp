@@ -11,6 +11,7 @@
 
 namespace fixture {
 constexpr uint32_t first=0x10008, request=0x12000, active=0x13000, donor=mem::kSystemBase, stack=0x40000;
+constexpr uint32_t manager=0x20000, handle=0x24000, record=0x24100;
 unsigned checks=0, allocations=0, lookups=0, variant=0, slot=0;
 const char* path="assets/Layer01.Arch02";
 bool fail=false;
@@ -52,6 +53,12 @@ std::string ResolvePath(const std::string& name,uint32_t root) {
 }
 uint64_t CallGuest(PPCContext& ctx,uint32_t fn,const uint32_t* args,size_t count) {
     using namespace fixture;
+    if(fn==0x821E34A0) {
+        Check(count==1 && args[0]==handle && R32(handle+16)>1,"release only the extra path reference");
+        W32(handle+16,R32(handle+16)-1);
+        ctx.r[4]=0;
+        return 0;
+    }
     Check(fn==0x8268E790 && count==3 && args[0]==donor && args[1]==request+12,"lookup arguments");
     ++lookups;
     ctx.r[1]-=0x50;
@@ -65,6 +72,42 @@ uint64_t CallGuest(PPCContext& ctx,uint32_t fn,const uint32_t* args,size_t count
 namespace fixture {
 using namespace kernel;
 void Text(uint32_t at,const char* text) {std::strcpy(reinterpret_cast<char*>(g_base+at),text);}
+void Registration() {
+    constexpr uint32_t last=manager+10072+11*96;
+    PPCContext ctx{};
+    ctx.r[1]=stack;ctx.r[3]=manager;ctx.r[4]=request;ctx.r[5]=handle;
+    for(uint32_t i=0;i<12;++i)W32(manager+10072+i*96+92,3);
+    W32(last,handle);W32(last+8,active);W32(handle+24,record);
+    W32(record,1);W32(record+4,active);
+    auto name=[](const char* value){Text(request,value);Text(last+12,value);Text(active+20,value);};
+    auto check=[&](bool reuse,uint32_t refs=3) {
+        W32(handle+16,refs);
+        const auto before=ctx;
+        Check(ReuseCampaignSoundBank(ctx,g_base)==reuse,"registration decision");
+        Check(!std::memcmp(&ctx,&before,sizeof(ctx)),"preserve loader registers");
+        Check(R32(handle+16)==refs-unsigned(reuse),"balance duplicate references");
+    };
+    for(auto value:{"m01_sr00","m07_sr04a","M08_SR08","m11_sr01"}) {
+        name(value);
+        for(int retry=0;retry<5;++retry)check(true);
+        Check(R32(record)==1 && R32(last+8)==active && R32(last+92)==3,"resident bank retained");
+    }
+    for(auto value:{"mp","global","m07_global","fc_practice","m00_sr01","m12_sr02","m07_sr01aa","m07_sr0"}) {
+        name(value);check(false);
+    }
+    name("m07_sr05");
+    for(auto state:{0u,1u,2u,4u}){W32(last+92,state);check(false);}
+    W32(last+92,3);
+    check(false,0);check(false,1);
+    W32(last,handle+32);check(false);W32(last,handle);
+    W32(handle+24,0);check(false);W32(handle+24,record);
+    W32(record,0);check(false);W32(record,1);
+    W32(record+4,active+64);check(false);W32(record+4,active);
+    Text(last+12,"m07_sr06");check(false);
+    name("m07_sr05");Text(active+20,"m07_sr06");check(false);
+    name("m07_sr05");ctx.r[4]=UINT32_MAX-4;check(false);
+    ctx.r[4]=request;ctx.r[1]=0;check(false);
+}
 PPCContext Setup(const char* cue="weap_44_pl_fire",unsigned index=4,const char* level="fc_practice") {
     std::memset(g_base+first,0,0x4000);
     std::memset(g_base+stack-4096,0xA5,8192);
@@ -113,6 +156,7 @@ int main(int argc,char** argv) {
     Check(VirtualAlloc(g_base+0x82090000,0x10000,MEM_COMMIT,PAGE_READWRITE)!=nullptr,"case table");
     std::ifstream image("evidence/updated-image.bin",std::ios::binary);
     Check(bool(image.seekg(0x91838).read(reinterpret_cast<char*>(g_base+0x82091830),256)),"TU case table");
+    Registration();
     auto ctx=Setup();ctx.r[28]=1;Run(ctx,false,false);
     ctx=Setup();ctx.r[30]=11;Run(ctx,true,false);
     ctx=Setup();W32(request+0x118,5);Run(ctx,false,false);

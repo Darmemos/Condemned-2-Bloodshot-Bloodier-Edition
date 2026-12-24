@@ -1,3 +1,11 @@
+# TU 0x201. The sound resource loader has acquired a handle and is about
+# to register a bank. Skip that call only when the same bank is already live.
+[[hook]]
+at = 0x821E39AC
+call = "ReuseCampaignSoundBank"
+on_true = 0x821E39B0
+regs = ["r1", "r3", "r4", "r5"]
+
 # Both sound request paths have finished scanning the twelve native banks.
 [[hook]]
 at = 0x821DF954

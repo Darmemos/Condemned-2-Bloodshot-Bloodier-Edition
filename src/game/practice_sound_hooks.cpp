@@ -137,5 +137,45 @@ void Resolve(PPCContext& ctx,uint32_t output) {
 }
 }
 
+bool ReuseCampaignSoundBank(PPCContext& ctx,uint8_t*) {
+    using kernel::R32;
+    const uint32_t manager=uint32_t(ctx.r[3]),name=uint32_t(ctx.r[4]),handle=uint32_t(ctx.r[5]);
+    constexpr uint32_t slots=10072;
+    if(!Range(manager,slots+kSlots*kStride)||!Range(name,10)||!Range(handle,28))return false;
+
+    // Campaign streaming banks use m01_sr00 through m11_srXX, sometimes
+    // with a letter suffix. Leave global, Practice and multiplayer alone.
+    char text[10];
+    for(unsigned i=0;i<sizeof(text);++i) {
+        const auto c=kernel::R8(name+i);
+        text[i]=char(c>='A' && c<='Z'?c+'a'-'A':c);
+    }
+    const auto digit=[](char c){return c>='0' && c<='9';};
+    if(text[0]!='m'||!digit(text[1])||!digit(text[2])||std::memcmp(text+3,"_sr",3)||
+       !digit(text[6])||!digit(text[7])||(text[8] && (text[8]<'a'||text[8]>'z'||text[9])))return false;
+    const unsigned mission=(text[1]-'0')*10+text[2]-'0';
+    if(!mission||mission>11)return false;
+    const std::string_view key(text);
+
+    // On a checkpoint retry the loader can create a temporary object for a
+    // handle whose original, retained bank is still in the mixer.
+    const uint32_t record=R32(handle+24);
+    if(R32(handle+16)<2||!Range(record,8)||!R32(record))return false;
+    const uint32_t bank=R32(record+4);
+    if(!Range(bank,0x44)||!Named(bank+0x14,key))return false;
+    for(uint32_t i=0;i<kSlots;++i) {
+        const uint32_t slot=manager+slots+i*kStride;
+        if(R32(slot+92)!=3||R32(slot)!=handle||R32(slot+8)!=bank||!Named(slot+12,key))continue;
+        // Balance only the path reference acquired at 821E3984. The ready
+        // slot keeps both its resource and its data reference.
+        const uint32_t sp=uint32_t(ctx.r[1]);
+        if(sp<=0x50||!Range(sp-0x50,0x50))return false;
+        PPCContext call=ctx;
+        kernel::CallGuest(call,0x821E34A0,{handle});
+        return true;
+    }
+    return false;
+}
+
 void ResolvePracticeSound2D(PPCContext& ctx,uint8_t*) {Resolve(ctx,0x50);}
 void ResolvePracticeSound3D(PPCContext& ctx,uint8_t*) {Resolve(ctx,0x70);}

@@ -45,8 +45,8 @@
     {
       "category": "source",
       "path": "README.md",
-      "sha256": "0231fefad8c72d67044814c9af3764f0ad03d3eb109a02ec2de9fa83faab7650",
-      "size": 16347
+      "sha256": "2d5e416a80c2c4da94ae347936555678af252cb1715d4a4d14a8654721bf0fb7",
+      "size": 16581
     },
     {
       "category": "source",
@@ -183,8 +183,8 @@
     {
       "category": "source",
       "path": "config/native_practice_sound.toml",
-      "sha256": "ffd199602b72d5e3ba13f1a70aa934d80be73e436fb793b0b96e08673e5dd592",
-      "size": 274
+      "sha256": "d7ef1a1dfa373bd7ae8d12472f6ad0e2cc64cb1675ba083308cc631f348d5008",
+      "size": 536
     },
     {
       "category": "source",
@@ -261,7 +261,7 @@
     {
       "category": "source",
       "path": "docs/INSTALL.md",
-      "sha256": "4dab303f8953d5babbd8f935f4d8fc39b03ecebe0983abfabe519cf0a06b4f94",
+      "sha256": "fb45b875e2fa77608c6403a501ce78bba7b31de4be235a0c81c9183fc3e6dad2",
       "size": 22054
     },
     {
@@ -356,6 +356,12 @@
     },
     {
       "category": "source",
+      "path": "docs/RELEASE_NOTES_0.4.7.md",
+      "sha256": "9b7d86d2573fb915baa0a9355092f29c626bd86564e33cdb2ebcccfc4a8f9aa1",
+      "size": 1632
+    },
+    {
+      "category": "source",
       "path": "docs/RELEASE_NOTES_0.4.md",
       "sha256": "f139d877cbf3d1e2e5f8f35c79fce765f161bb3f1d444d0785d95eae4cc20e9b",
       "size": 3172
@@ -390,7 +396,7 @@
     {
       "category": "source",
       "path": "launcher/Launcher.cs",
-      "sha256": "3c7a3461887a06904a4878195a3f2356dc72bcb7ee6c8feba8cbf11529466c48",
+      "sha256": "64169f184ce9cf7e15d9767fb4accecce714b7ec4907638c559474ac5068d81c",
       "size": 52145
     },
     {
@@ -402,14 +408,14 @@
     {
       "category": "source",
       "path": "launcher/MainWindow.xaml",
-      "sha256": "1e783c59afafc26fd5a5548341dc489712ec8fd1eb55283e519fd66642c34bcb",
+      "sha256": "995d6d6108538efba0d9e88f93bf3255780a657bb228ed805bcd0fed0b19ff54",
       "size": 16403
     },
     {
       "category": "source",
       "path": "launcher/README.md",
-      "sha256": "c1ed24157e107815132d2242e2089afaae6e954d3ec6637c825b564d2870f794",
-      "size": 9548
+      "sha256": "0b065b318ef7483b87a3b6cd1249eb1097095c905837700fffae0205858d383a",
+      "size": 9756
     },
     {
       "category": "source",
@@ -466,8 +472,8 @@
     {
       "category": "source",
       "path": "launcher/linux/README.md",
-      "sha256": "333c5a0d7c2b9f5c653b795c7377e3b56adf0381ac038d41f8cb84564060c62d",
-      "size": 9997
+      "sha256": "aaec466bafd9c11ceb4d3ba820e4d6dceaeaadeadca895af9623d9c8ef2124cc",
+      "size": 10205
     },
     {
       "category": "source",
@@ -484,7 +490,7 @@
     {
       "category": "source",
       "path": "launcher/linux/launcher.py",
-      "sha256": "32b81f0cd015148fa513dd2cbc54c02c81f2d7de10ef24d52f2bdbc2f2915d0c",
+      "sha256": "fe4de16c219391415e59a69d1b256fbb4c6da0132aa9442f5aa1231f0793d4a5",
       "size": 53460
     },
     {
@@ -532,7 +538,7 @@
     {
       "category": "source",
       "path": "launcher/release_updates.py",
-      "sha256": "8352e39264b236cc4f14074994176fe79078de1aa12ee1e4fb051996e4cc860e",
+      "sha256": "074b2d4567d9b14090d10a1a2ef2188e7f1ae71b219f033c02feb22835ea79c3",
       "size": 5020
     },
     {
@@ -550,8 +556,8 @@
     {
       "category": "source",
       "path": "linux/README.md",
-      "sha256": "df7a8f76d102ae94c57c142277694c716fb0b34b65685b3395898bcabc3eb7d5",
-      "size": 13103
+      "sha256": "18174c695c7ce731fd7c3cfd91d1a95f5d28509f445d361296cc0de96026a362",
+      "size": 13311
     },
     {
       "category": "source",
@@ -646,7 +652,7 @@
     {
       "category": "source",
       "path": "multiplayer/edits/units.json",
-      "sha256": "5237a0e252625b5af3ee79b20181282ec3ecc824bd0ed17cfb2a1386bc776673",
+      "sha256": "74e4255f6f71cb79d5b8779b5e2e5a3415d80148be2103c63a552d2e049483ae",
       "size": 1739
     },
     {
@@ -2487,14 +2493,14 @@
     {
       "category": "source",
       "path": "src/game/practice_sound_hooks.cpp",
-      "sha256": "e8c66cf149511d7e4178761d57386b6c9557a1d168d5ba3e4daa2242feb783fc",
-      "size": 6310
+      "sha256": "829a567aa947b28c907b4b08385436e4440cc6ff61ff2a0e53d5b1b3cf9de23f",
+      "size": 8225
     },
     {
       "category": "source",
       "path": "src/game/practice_sound_hooks.h",
-      "sha256": "0fed98755305977198d1265cb06fb647722fcc8c44f4386d1f06f43ec39bc85f",
-      "size": 157
+      "sha256": "fbfb1872e2880a1cf7b0169aa656b94f67739486dbbdee9a41c4ab059e3d96e3",
+      "size": 218
     },
     {
       "category": "source",
@@ -4620,8 +4626,8 @@
     {
       "category": "source",
       "path": "tools/test_practice_sound.cpp",
-      "sha256": "381ed6abdda74564864e7ae77a7cf8c6598193992b23891ab595e17c1a5c8ef2",
-      "size": 9462
+      "sha256": "6ced05eceb4e68f926546c42dd77c75c9b5bc78c4eba8a4aec1786ce002e5794",
+      "size": 11529
     },
     {
       "category": "source",
