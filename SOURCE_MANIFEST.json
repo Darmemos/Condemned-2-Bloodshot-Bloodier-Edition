@@ -45,8 +45,8 @@
     {
       "category": "source",
       "path": "README.md",
-      "sha256": "2d5e416a80c2c4da94ae347936555678af252cb1715d4a4d14a8654721bf0fb7",
-      "size": 16581
+      "sha256": "d4a30d9b5c7a726a3e149cd16137e4d828e0144bbadeb16242fbbb47c0196036",
+      "size": 17181
     },
     {
       "category": "source",
@@ -261,7 +261,7 @@
     {
       "category": "source",
       "path": "docs/INSTALL.md",
-      "sha256": "fb45b875e2fa77608c6403a501ce78bba7b31de4be235a0c81c9183fc3e6dad2",
+      "sha256": "f9fe93b7d00ae2cfa01b4524f6779810c32f6bfb056465706bf84e410ee97043",
       "size": 22054
     },
     {
@@ -362,6 +362,12 @@
     },
     {
       "category": "source",
+      "path": "docs/RELEASE_NOTES_0.4.8.md",
+      "sha256": "0fa49e114ce36d326b8d5e855e915e9c32ecac4348cb510ebd86cfbf2fdad599",
+      "size": 2857
+    },
+    {
+      "category": "source",
       "path": "docs/RELEASE_NOTES_0.4.md",
       "sha256": "f139d877cbf3d1e2e5f8f35c79fce765f161bb3f1d444d0785d95eae4cc20e9b",
       "size": 3172
@@ -396,7 +402,7 @@
     {
       "category": "source",
       "path": "launcher/Launcher.cs",
-      "sha256": "64169f184ce9cf7e15d9767fb4accecce714b7ec4907638c559474ac5068d81c",
+      "sha256": "0b47047dea043dc91964e63f25aeb1f437b36945936ef71ecbd6ee32fdf7e990",
       "size": 52145
     },
     {
@@ -408,14 +414,14 @@
     {
       "category": "source",
       "path": "launcher/MainWindow.xaml",
-      "sha256": "995d6d6108538efba0d9e88f93bf3255780a657bb228ed805bcd0fed0b19ff54",
+      "sha256": "f64e184c186de03684e058464f10a8a29811a9377034c81e97821ed0ccd68cf7",
       "size": 16403
     },
     {
       "category": "source",
       "path": "launcher/README.md",
-      "sha256": "0b065b318ef7483b87a3b6cd1249eb1097095c905837700fffae0205858d383a",
-      "size": 9756
+      "sha256": "0914e4e78469f24c544650f8987ecc6bfa7d5cf8fdca9071dbec268ca1e3d80e",
+      "size": 10054
     },
     {
       "category": "source",
@@ -472,8 +478,8 @@
     {
       "category": "source",
       "path": "launcher/linux/README.md",
-      "sha256": "aaec466bafd9c11ceb4d3ba820e4d6dceaeaadeadca895af9623d9c8ef2124cc",
-      "size": 10205
+      "sha256": "2c6a0591079afead60117277f37718ba185e12e4a28209f120bc667299bf1177",
+      "size": 10503
     },
     {
       "category": "source",
@@ -490,7 +496,7 @@
     {
       "category": "source",
       "path": "launcher/linux/launcher.py",
-      "sha256": "fe4de16c219391415e59a69d1b256fbb4c6da0132aa9442f5aa1231f0793d4a5",
+      "sha256": "aa4e1f0cdd9535c0f9730a1a51443d3d23faa7e3b946f2dc681056ce212d9c47",
       "size": 53460
     },
     {
@@ -538,7 +544,7 @@
     {
       "category": "source",
       "path": "launcher/release_updates.py",
-      "sha256": "074b2d4567d9b14090d10a1a2ef2188e7f1ae71b219f033c02feb22835ea79c3",
+      "sha256": "e8c927e65c4954ca965ffcb8567831041d8edc20eb6300e73ca00df12e09f14e",
       "size": 5020
     },
     {
@@ -556,8 +562,8 @@
     {
       "category": "source",
       "path": "linux/README.md",
-      "sha256": "18174c695c7ce731fd7c3cfd91d1a95f5d28509f445d361296cc0de96026a362",
-      "size": 13311
+      "sha256": "0dee1a6b3e84ef869e547ba8103b6e2998fb9489ec0ddded86e6d0402143e52e",
+      "size": 13609
     },
     {
       "category": "source",
@@ -838,8 +844,8 @@
     {
       "category": "source",
       "path": "sdk/harness/audio_headless.cpp",
-      "sha256": "8e65e916a591285cfe3a295a5fff2b0bcaaf3c5640b082968d59b9a63ee5209f",
-      "size": 405
+      "sha256": "2a12ea239673ab9c7b3d087543076aee864acbdbf0438052f59ca502fc026102",
+      "size": 457
     },
     {
       "category": "source",
@@ -1018,14 +1024,14 @@
     {
       "category": "source",
       "path": "sdk/runtime/audio/xaudio2.cpp",
-      "sha256": "11500de1e9be33eca98aafa4ebb752125bd6b0cfec49421056a70bf4bb3e5c33",
-      "size": 22024
+      "sha256": "0f51da4f8851c476d2a7f52f6497e737c619868a4d4aa8f8ea65db2d65e690fb",
+      "size": 25164
     },
     {
       "category": "source",
       "path": "sdk/runtime/audio/xaudio2.h",
-      "sha256": "28d51d0a98adace7e459ce728f553a604e31476b62c7a4680a1e5922759b88b9",
-      "size": 3307
+      "sha256": "3b82b59a5cd51d86653d8c72f1a47e624eb0673a4f41b666aef3e68bf10e2a95",
+      "size": 3417
     },
     {
       "category": "source",
@@ -1174,14 +1180,14 @@
     {
       "category": "source",
       "path": "sdk/runtime/gpu/compiler.cpp",
-      "sha256": "7e894d325242b596e2e873b0237c29476e46a702d75e37218fdc726e48012842",
-      "size": 18279
+      "sha256": "0959dd7ad6184c57f3f192194e1d62232279439cfba87680e3d3223abc7759d2",
+      "size": 20538
     },
     {
       "category": "source",
       "path": "sdk/runtime/gpu/compiler.h",
-      "sha256": "553e49ed41f1c180c5e233e8e278a31243de71b8c2411da20632f53f6f594e8b",
-      "size": 1005
+      "sha256": "04d3a167af5c3cb469ad2393d235a957d6ffd65a703b7cc39c99cd44e5749bdb",
+      "size": 1423
     },
     {
       "category": "source",
@@ -1204,8 +1210,8 @@
     {
       "category": "source",
       "path": "sdk/runtime/gpu/d3d12.cpp",
-      "sha256": "fad93ef8b8b76fea65191702441acc54bd115761078a538ec9b44ab0894485ca",
-      "size": 207620
+      "sha256": "70336a5c25f109c678f9754a7755173d123be2ff297176871bab44125bf891da",
+      "size": 209300
     },
     {
       "category": "source",
@@ -1660,8 +1666,8 @@
     {
       "category": "source",
       "path": "sdk/runtime/xdk/xaudio.cpp",
-      "sha256": "aeeb81c7fbc65fadabeccc4283432f0cacb213603cbfe0559c40e0a8d1658d07",
-      "size": 61369
+      "sha256": "d3db8b8ce6f4728621bec4d6a03389b54b18d4960c4723d6a7c0da796218907a",
+      "size": 61147
     },
     {
       "category": "source",
@@ -1962,8 +1968,8 @@
     {
       "category": "source",
       "path": "src/common/hdr_scene.cpp",
-      "sha256": "c70263d8a6ebb344a74db097a1b885eaf758dcc68df2013aec22a62fd2c4fc46",
-      "size": 8379
+      "sha256": "47ac13242e1a2d303212d2daca2974898c32b3ca208a9496f4e9abe3f7bacfd4",
+      "size": 9850
     },
     {
       "category": "source",
@@ -4248,8 +4254,8 @@
     {
       "category": "source",
       "path": "tools/test_audio_output.cpp",
-      "sha256": "8ad280e1f312ab581c82bc774aba1862d1c42b2974423a17f7e41d2d459a93bd",
-      "size": 5711
+      "sha256": "9c822111c29d8677740100cd3de1401f61a47eaff0fa9aa77b89ab6628b8356e",
+      "size": 10332
     },
     {
       "category": "source",
@@ -4266,8 +4272,8 @@
     {
       "category": "source",
       "path": "tools/test_bloom_scale.cpp",
-      "sha256": "b0a3e15e8fcdd0a7cd5dffaca72d2eb72245022aec2cef208345325c908190df",
-      "size": 2572
+      "sha256": "f07fb7ac228894364b251a25afa9c34216498aeabc60f8cc571da98027fba498",
+      "size": 5379
     },
     {
       "category": "source",
@@ -4440,8 +4446,8 @@
     {
       "category": "source",
       "path": "tools/test_hdr_pipeline.cpp",
-      "sha256": "2f8ba0fcba271213c668f3e708dd71296aa10d5fc13ea38419519fbb6fb2c80c",
-      "size": 27686
+      "sha256": "7d337c4beb6d5d5af06a9a9b843c6c7c0945f73e23ed10b0effdf7cc11c80217",
+      "size": 27713
     },
     {
       "category": "source",
@@ -4764,8 +4770,8 @@
     {
       "category": "source",
       "path": "tools/test_shader_targets.cpp",
-      "sha256": "8094c40599295d21d251fbc2b252cc8bda7e5ba8309cd8fd57321c4edff08e46",
-      "size": 4792
+      "sha256": "3aa674e67aeb2ce72e0ddb3a1992b3c7051122fe809a9ce0a7c4d505ce606425",
+      "size": 6602
     },
     {
       "category": "source",

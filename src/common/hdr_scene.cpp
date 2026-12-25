@@ -71,6 +71,38 @@ bool TransformHdrPixelSource(const uint32_t* code,size_t count,std::string& sour
             "                ft = lerp(t0.Sample(s0, lower), t0.Sample(s0, upper), frac(nativePixel));\n"
             "            }";
         at=0;while((at=source.find(from,at))!=std::string::npos){source.replace(at,from.size(),to);at+=to.size();}
+        if(program==HdrProgram::BlurSecond) {
+            // This program reads only r[0].xy. Its vertical blur is linear.
+            // Average completed columns after the horizontal pass applies its cubic
+            // weight. One loop avoids a Mesa compiler stall from 30 inlined loops.
+            const std::string run="    Run();\n";
+            const size_t call=source.find(run);
+            if(call==std::string::npos || source.find(run,call+run.size())!=std::string::npos){
+                LOGR("bloom: refused changed vertical blur entry");return false;
+            }
+            source.replace(call,run.size(),R"(
+    float2 dims;
+    t0.GetDimensions(dims.x, dims.y);
+    float scale = 1.0;
+    if (c[219].x >= 1.0 && dims.x > c[219].x && c[219].y > 0.0 && dims.y > c[219].y) {
+        scale = dims.x / c[219].x;
+        // Fade in to the three-pixel repeat at 1.5x.
+        if (scale < 2.0) scale = min(1.0 + 4.0 * (scale - 1.0), scale / (scale - 1.0));
+    }
+    float radius = (scale - 1.0) * 0.5;
+    float4 input0 = r[0], center = 0, delta = 0;
+    [loop] for (int j = 0; j <= 2 * int(ceil(radius)); ++j) {
+        int dist = (j + 1) / 2;
+        float x = input0.x + ((j & 1) ? -dist : dist) / dims.x;
+        r[0] = input0;
+        if (x >= 0.0 && x < 1.0) r[0].x = x;
+        Run();
+        if (j == 0) center = oC[0];
+        else delta += (oC[0] - center) * saturate(radius + 1.0 - dist);
+    }
+    oC[0] = center + delta / scale;
+)");
+        }
         return true;
     }
     if(program!=HdrProgram::Film)return true;

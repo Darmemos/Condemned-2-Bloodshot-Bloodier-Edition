@@ -84,11 +84,21 @@ struct Shaders {
     ShaderTarget target = ShaderTarget::Dxil;
 };
 
+struct BuildJob {
+    std::function<void()> run;
+    const ShaderDemand* demand;
+};
+
 struct Pool {
     std::mutex lock;
     std::condition_variable wake;
-    std::deque<std::function<void()>> jobs;
+    std::condition_variable pipeline_wake;
+    std::condition_variable idle;
+    std::deque<BuildJob> jobs;
+    std::deque<BuildJob> pipelines;
+    size_t active = 0;
     bool started = false;
+    bool pipeline_started = false;
 };
 
 // never freed: build threads may still run at exit
@@ -350,24 +360,42 @@ void Add(ShaderTarget target, uint64_t key, uint64_t check, const std::vector<ui
     if (s.file != kInvalidFile) Append(s.file, &s.data[at], sizeof(r) + r.size);
 }
 
-void Run() {
+void Run(bool pipeline_only) {
 #ifdef _WIN32
-    SetThreadDescription(GetCurrentThread(), L"shader build");
+    SetThreadDescription(GetCurrentThread(), pipeline_only ? L"pipeline build" : L"shader build");
     // the game's threads come first: builds only take what they leave
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
 #else
-    pthread_setname_np(pthread_self(), "shader build");
+    pthread_setname_np(pthread_self(), pipeline_only ? "pipeline build" : "shader build");
 #endif
     Pool& p = P();
+    auto& wake = pipeline_only ? p.pipeline_wake : p.wake;
     for (;;) {
         std::function<void()> job;
         {
             std::unique_lock lock(p.lock);
-            p.wake.wait(lock, [&] { return !p.jobs.empty(); });
-            job = std::move(p.jobs.front());
-            p.jobs.pop_front();
+            wake.wait(lock, [&] { return !p.pipelines.empty() || (!pipeline_only && !p.jobs.empty()); });
+            auto& queue = p.pipelines.empty() ? p.jobs : p.pipelines;
+            auto next = queue.begin();
+            // Keep pipelines and ordinary jobs FIFO. Pending DX12 shaders follow the latest draws.
+            if (next->demand) {
+                uint64_t latest = 0;
+                for (auto it = queue.begin(); it != queue.end(); ++it) {
+                    if (!it->demand) continue;
+                    uint64_t requested = it->demand->load(std::memory_order_relaxed);
+                    if (requested > latest) {
+                        latest = requested;
+                        next = it;
+                    }
+                }
+            }
+            job = std::move(next->run);
+            queue.erase(next);
+            ++p.active;
         }
         job();
+        std::lock_guard lock(p.lock);
+        if (!--p.active && p.jobs.empty() && p.pipelines.empty()) p.idle.notify_all();
     }
 }
 
@@ -457,20 +485,45 @@ bool FlushShaderCache(size_t& entries, std::string& error, ShaderTarget target) 
     return true;
 }
 
-void Post(std::function<void()> job) {
+static void QueueBuild(std::function<void()> job, bool pipeline, const ShaderDemand* demand = nullptr) {
     Pool& p = P();
     {
         std::lock_guard lock(p.lock);
-        p.jobs.push_back(std::move(job));
+        (pipeline ? p.pipelines : p.jobs).push_back({std::move(job), demand});
         if (!p.started) {
             p.started = true;
             // the title's threads, the render thread and audio keep theirs
             int n = std::clamp(int(std::thread::hardware_concurrency()) - 3, 1, 4);
-            for (int i = 0; i < n; i++) std::thread(Run).detach();
+            for (int i = 0; i < n; i++) std::thread(Run, false).detach();
             LOGR("shader build threads: %d", n);
         }
+        if (pipeline && !p.pipeline_started) {
+            p.pipeline_started = true;
+            std::thread(Run, true).detach();
+        }
     }
+    if (pipeline) p.pipeline_wake.notify_one();
     p.wake.notify_one();
+}
+
+void Post(std::function<void()> job) { QueueBuild(std::move(job), false); }
+
+void RequestShader(ShaderDemand& demand) {
+    static std::atomic<uint64_t> sequence{0};
+    demand.store(sequence.fetch_add(1, std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+}
+
+void PostShader(std::function<void()> job, ShaderDemand& demand) {
+    RequestShader(demand);
+    QueueBuild(std::move(job), false, &demand);
+}
+
+void PostPipeline(std::function<void()> job) { QueueBuild(std::move(job), true); }
+
+void WaitForBuilds() {
+    Pool& p = P();
+    std::unique_lock lock(p.lock);
+    p.idle.wait(lock, [&] { return !p.active && p.jobs.empty() && p.pipelines.empty(); });
 }
 
 }  // namespace gpu

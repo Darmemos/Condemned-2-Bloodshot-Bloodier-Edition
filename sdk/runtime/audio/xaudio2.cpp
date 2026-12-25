@@ -44,6 +44,7 @@ static uint64_t GetTickCount64() {
 #include <array>
 #include <atomic>
 #include <bit>
+#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <mutex>
@@ -62,8 +63,70 @@ namespace {
 
 constexpr uint32_t kRing = 16;
 constexpr uint32_t kMaxFrames = 1024;
+constexpr uint32_t kQueueMin = 3, kQueueMax = 10;
+constexpr uint64_t kSettleMs = 120000;
+static_assert(kQueueMax < kRing);
+
+// Recover one buffer per starvation, then keep one spare above the deepest observed drain.
+struct QueueDepth {
+    uint32_t target = kQueueMin, least = kQueueMin;
+    uint64_t settle_after = 0;
+    bool fed = false;
+
+    void Observe(uint32_t queued, uint64_t now) {
+        if (!fed) return;
+        if (!queued) {
+            target = std::min(kQueueMax, target + 1);
+            settle_after = 0;
+        } else if (!settle_after) {
+            // Ignore initial fill and refills when measuring unused headroom.
+            if (queued < target) return;
+            least = target;
+            settle_after = now + kSettleMs;
+        } else {
+            least = std::min(least, queued);
+            if (now < settle_after) return;
+            target = std::max(kQueueMin, target - (least - 1));
+            settle_after = 0;
+        }
+    }
+};
 
 using Slot = std::array<float, kMaxFrames * kChannels>;
+
+// Simultaneous impacts can overload a speaker even if every voice is quiet on
+// its own. Measure the actual fold-down and link gain across the entire scene.
+struct OutputLimiter {
+    float gain = 1.0f;
+
+    void Process(float* samples, uint32_t frames, const std::vector<float>& matrix) {
+        // Use the current submission for up to 1 ms of attack without adding
+        // another buffer. Carry the slower recovery across submission boundaries.
+        constexpr float attack = 1000.0f / kOutputRate;
+        constexpr float release = 1.0f / (0.080f * kOutputRate);
+        float envelope[kMaxFrames];
+        float next = 1.0f;
+        for (uint32_t i = frames; i-- > 0;) {
+            float* frame = samples + i * kChannels;
+            for (uint32_t c = 0; c < kChannels; ++c)
+                if (!std::isfinite(frame[c])) frame[c] = 0.0f;
+            float peak = 0.0f;
+            for (size_t row = 0; row < matrix.size(); row += kChannels) {
+                float sample = 0.0f;
+                for (uint32_t c = 0; c < kChannels; ++c) sample += frame[c] * matrix[row + c];
+                peak = std::max(peak, std::abs(sample));
+            }
+            const float limit = peak > 1.0f ? 0.9999f / peak : 1.0f;
+            next = std::min(limit, next + attack);
+            envelope[i] = next;
+        }
+        for (uint32_t i = 0; i < frames; ++i) {
+            gain = std::min(envelope[i], gain + release);
+            if (gain == 1.0f) continue;
+            for (uint32_t c = 0; c < kChannels; ++c) samples[i * kChannels + c] *= gain;
+        }
+    }
+};
 
 struct Device :
 #ifdef _WIN32
@@ -85,6 +148,9 @@ struct Device :
     }
 #endif
     std::vector<Slot> ring = std::vector<Slot>(kRing);
+    QueueDepth depth;
+    OutputLimiter limiter;
+    std::vector<float> matrix;
     uint32_t next = 0;
     uint64_t check_layout_after = 0;
     bool callbacks = false;
@@ -359,6 +425,7 @@ bool ApplyMatrix(Device& d) {
         LOGE("audio: output matrix for %s failed %08X; previous routing retained", OutputName(mode), uint32_t(hr));
         return false;
     }
+    d.matrix = std::move(routing.matrix);
     g_status = {mode, routing.active, outputs, mask, true, routing.expanded, routing.fallback, false, 0};
     LOGR("audio: requested=%s active=%s endpoint_channels=%u mask=%08X%s", OutputName(mode),
          OutputName(routing.active), outputs, uint32_t(mask), routing.fallback ? " (device fallback)" : "");
@@ -387,7 +454,8 @@ float* NextSlot(Device& d) {
     return slot;
 }
 
-void Queue(Device& d, const float* slot, uint32_t frames) {
+void Queue(Device& d, float* slot, uint32_t frames) {
+    d.limiter.Process(slot, frames, d.matrix);
     XAUDIO2_BUFFER b{};
     b.AudioBytes = frames * kChannels * sizeof(float);
     b.pAudioData = reinterpret_cast<const BYTE*>(slot);
@@ -401,7 +469,7 @@ void Queue(Device& d, const float* slot, uint32_t frames) {
         g_status.ready = false;
         d.critical.store(hr);
         LOGE("audio: buffer submission failed %08X", uint32_t(hr));
-    }
+    } else d.depth.fed = !g_paused;
 }
 
 bool CreateOutput() {
@@ -458,15 +526,22 @@ bool OpenOutput() {
     return EnsureOutput();
 }
 
-uint32_t QueuedBuffers() {
+uint32_t QueuedBuffers(uint32_t* target) {
     std::lock_guard lock(g_lock);
-    if (!EnsureOutput()) return 0;
+    if (!EnsureOutput()) {
+        if (target) *target = 0;
+        return 0;
+    }
     XAUDIO2_VOICE_STATE st{};
 #ifdef _WIN32
     g_device->voice->GetState(&st, XAUDIO2_VOICE_NOSAMPLESPLAYED);
 #else
     FAudioSourceVoice_GetState(g_device->voice, &st, XAUDIO2_VOICE_NOSAMPLESPLAYED);
 #endif
+    if (target) {
+        g_device->depth.Observe(st.BuffersQueued, GetTickCount64());
+        *target = g_device->depth.target;
+    }
     return st.BuffersQueued;
 }
 
@@ -507,6 +582,10 @@ void SetPaused(bool paused) {
     std::lock_guard lock(g_lock);
     g_paused = paused;
     if (!EnsureOutput()) return;
+    if (paused) {
+        g_device->depth.fed = false;
+        g_device->depth.settle_after = 0;
+    }
 #ifdef _WIN32
     HRESULT hr = paused ? g_device->voice->Stop() : g_device->voice->Start();
 #else

@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -19,6 +20,13 @@ bool FlushShaderCache(size_t& entries, std::string& error, ShaderTarget target =
 
 // runs job on a shader build thread
 void Post(std::function<void()> job);
+// Owned by the shader variant until its build completes. Later draws refresh its priority.
+using ShaderDemand = std::atomic<uint64_t>;
+void RequestShader(ShaderDemand& demand);
+void PostShader(std::function<void()> job, ShaderDemand& demand);
+// DX12 pipelines have a dedicated worker and can also use idle shader workers.
+void PostPipeline(std::function<void()> job);
+void WaitForBuilds();
 
 // fast 64 bit hash for the caches
 uint64_t Hash64(const void* data, size_t n, uint64_t seed = 0);

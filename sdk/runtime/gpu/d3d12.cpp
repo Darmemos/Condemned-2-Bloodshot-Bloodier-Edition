@@ -66,6 +66,7 @@ struct Variant {
     std::vector<uint8_t> dxil;
     uint64_t key = 0;  // of the DXIL, so a cached pipeline of other DXIL never matches
     std::atomic<bool> building{false};  // compiling on a build thread; dxil and key are read once it is done
+    ShaderDemand demand{0};
 };
 
 struct DxilShader final : ShaderHost {
@@ -86,9 +87,9 @@ constexpr int kFrames = 3;  // frames in flight, one more queued than the GPU ru
 constexpr uint32_t kUiTextures = 4096; // descriptor zero is ImGui's font atlas
 constexpr uint64_t kUiTextureBudget = 256ull << 20;
 class D3D12Backend;
-constexpr uint64_t kUploadSize = 96ull << 20;  // per frame, more chunks while a frame needs them
-constexpr uint64_t kDrawUploads = 16ull << 20;  // a draw's indices, vertices and constants, at most
-constexpr uint64_t kTexelChunk = 32ull << 20;  // texture data per frame, more chunks while a burst lasts
+constexpr uint64_t kUploadSize = 16ull << 20;  // first vertex/index buffer per frame
+constexpr uint64_t kTexelChunk = 8ull << 20;   // textures grow separately from vertices
+constexpr uint64_t kGrownChunk = 64ull << 20;  // limit geometric growth, still fit larger requests
 constexpr uint32_t kViewsPerFrame = 1u << 18;
 constexpr uint32_t kSamplerCount = 2048;
 constexpr uint32_t kRtvCount = 1024;
@@ -370,6 +371,7 @@ uint64_t Room(ID3D12Device* dev, UploadChunks& chunks, uint64_t size, uint64_t a
         uint64_t o = (c.used + align - 1) & ~(align - 1);
         if (o + size <= c.size) return o;
     }
+    if (!chunks.list.empty()) chunk_size = std::min(chunks.list.back().size * 2, kGrownChunk);
     chunks.list.push_back(MakeChunk(dev, std::max(size, chunk_size)));
     return 0;
 }
@@ -964,6 +966,8 @@ private:
 };
 
 D3D12Backend::~D3D12Backend() {
+    // Pending pipeline jobs use this device and its shader bytecode.
+    WaitForBuilds();
     std::lock_guard lock(app::UiLock());
     DetachUiTextures(*this);
     g_hdr_state.store(HdrState::Unsupported, std::memory_order_relaxed);
@@ -1636,7 +1640,10 @@ Variant* D3D12Backend::EnsureVariant(Shader* s, const ShaderOptions& opt) {
         Host(s).last = FindVariant(s, opt);
         Host(s).last_opt = opt;
     }
-    if (Host(s).last->building.load(std::memory_order_acquire)) return nullptr;
+    if (Host(s).last->building.load(std::memory_order_acquire)) {
+        RequestShader(Host(s).last->demand);
+        return nullptr;
+    }
     return Host(s).last->dxil.empty() ? nullptr : Host(s).last;
 }
 
@@ -1660,7 +1667,8 @@ Variant* D3D12Backend::FindVariant(Shader* s, const ShaderOptions& opt) {
         v->key = Hash64(v->dxil.data(), v->dxil.size());
     } else if (Async()) {
         v->building = true;
-        Post([variant = v.get(), hlsl = std::move(hlsl), profile] { BuildVariant(*variant, hlsl, profile); });
+        PostShader([variant = v.get(), hlsl = std::move(hlsl), profile] { BuildVariant(*variant, hlsl, profile); },
+                   v->demand);
     } else {
         BuildVariant(*v, hlsl, profile);
     }
@@ -1757,7 +1765,7 @@ ID3D12PipelineState* D3D12Backend::FindPipeline(const PipelineKey& k, const Vari
     if (Async()) {
         if (!building_.insert(key).second) return nullptr;
         g_perf.pipelines++;
-        Post([this, b]() mutable {
+        PostPipeline([this, b]() mutable {
             b.pso = MakePipeline(b);
             std::lock_guard lock(built_lock_);
             built_.push_back(std::move(b));
@@ -2607,6 +2615,28 @@ bool D3D12Backend::UploadIndices(const DrawArgs& a, D3D12_PRIMITIVE_TOPOLOGY& to
     return true;
 }
 
+// Reserve one contiguous chunk before binding its raw vertex view. The index
+// range is still unknown, so indexed draws may span the full index type.
+uint64_t DrawRoom(const DrawArgs& a, const ShaderInfo& vs) {
+    constexpr uint64_t kConstants = 64ull << 10;  // fetch, VS, PS, flow, draw and shadow constants with padding
+    D3D12_PRIMITIVE_TOPOLOGY topo;
+    // Fans expand to at most three indices per input. This also covers quads and line loops.
+    uint64_t bytes = kConstants + uint64_t(a.count) * (DirectTopology(a.prim, topo) ? 4 : 12);
+    uint64_t reach = a.indices ? (a.index32 ? UINT32_MAX : 0x10000u) : a.count;
+    for (size_t i = 0; i < vs.fetches.size(); ++i) {
+        const StreamFetch& sf = a.streams[i];
+        uint32_t stride = std::max(sf.fetch.stride, 4u);
+        auto same = [&](const StreamFetch& prev) {
+            return prev.data == sf.data && std::max(prev.fetch.stride, 4u) == stride;
+        };
+        if (std::any_of(a.streams, a.streams + i, same)) continue;
+        uint64_t span = sf.size > sf.first ? sf.size - sf.first : 0;
+        if (!vs.fetch_anywhere) span = std::min(span, reach * stride);
+        bytes += std::max<uint64_t>(span, 16) + 15;  // UploadStreams aligns every distinct stream
+    }
+    return bytes;
+}
+
 // the vertices the draw reads, copied raw into the upload ring; the vertex shader decodes them
 D3D12_GPU_VIRTUAL_ADDRESS D3D12Backend::UploadStreams(const DrawArgs& a, const ShaderInfo& vs, uint32_t min,
                                                       uint32_t max) {
@@ -2845,7 +2875,8 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
     static const ShaderInfo kNoPixelShader;
     const ShaderInfo& ps_info = ps ? ps->info : kNoPixelShader;
     // the draw's vertices land in the chunk its vertex view covers
-    RingRoom(kDrawUploads, 16);
+    uint64_t room = DrawRoom(a, vs->info);
+    RingRoom(room, 16);
     if(spot_receive) {
         static uint64_t captured_spot=0;
         if(cap_&&captured_spot!=s.spot_shadow.id){
@@ -2885,6 +2916,7 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
     } else if (!BindTargets(s, ps_info, k, bound)) return;
     if (!spot_cast && ext_ && ext_->Bound(*this, s, bound.rt, bound.ds)) {
         // An extension's seed/pass may replace root texture tables as well as targets.
+        RingRoom(room, 16);
         BindViews(s, vs->info, ps_info);
         k = unbound;
         if (!BindTargets(s, ps_info, k, bound)) return;
@@ -2893,6 +2925,7 @@ void D3D12Backend::Draw(const State& s, const DrawArgs& a) {
         CapStep(bound.rt);
         // Readback submits and resets the command list; restore the draw's
         // textures and targets before continuing on the new list.
+        RingRoom(room, 16);
         BindViews(s, vs->info, ps_info);
         k = unbound;
         if (!BindTargets(s, ps_info, k, bound)) return;

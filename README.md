@@ -2,14 +2,20 @@
 
 An unofficial native PC recompilation of **Condemned 2: Bloodshot**, built with [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp). Bloodier Edition brings mouse and keyboard controls, PC settings, and a portable launcher to the original game.
 
-**[Downloads](#downloads)** · **[Installation](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[0.4.7 release notes](docs/RELEASE_NOTES_0.4.7.md)** · **[Report a bug](https://github.com/linkssy2/Condemned-2-Bloodshot-Bloodier-Edition/issues)**
+**[Downloads](#downloads)** · **[Installation](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[0.4.8 release notes](docs/RELEASE_NOTES_0.4.8.md)** · **[Report a bug](https://github.com/linkssy2/Condemned-2-Bloodshot-Bloodier-Edition/issues)**
 
 ![Bloodier Edition launcher with the game's menu artwork and integrated edition title](docs/images/launcher.png)
 
 > [!IMPORTANT]
-> **Version 0.4.7 is an early build. Expect bugs.** Selected scenes and features have been tested; a complete campaign playthrough and broad hardware testing are still outstanding. Back up your saves before trying a new build. HDR, native Linux and ultrawide support are experimental; Steam Deck has not been verified on hardware.
+> **Version 0.4.8 is an early build. Expect bugs.** Selected scenes and features have been tested; a complete campaign playthrough and broad hardware testing are still outstanding. Back up your saves before trying a new build. HDR, native Linux and ultrawide support are experimental; Steam Deck has not been verified on hardware.
 
-## New in 0.4.7
+## New in 0.4.8
+
+Direct3D 12 now starts with smaller upload buffers and grows them as needed. A dedicated worker can build graphics pipelines while shader compilation is busy. The audio mixer can reduce extra buffering after playback stabilizes. It also limits loud peaks when multiple combat sounds play at once.
+
+Reduced the repeating checkerboard pattern around bright lights at higher render resolutions. The fix smooths the glow while keeping the original bloom intensity and exposure settings. It applies automatically in campaign and multiplayer. Native resolution is unchanged.
+
+## Included from 0.4.7
 
 Fixed a campaign audio issue that could silence music and sound effects after repeated checkpoint retries. The game now reuses sound banks that are already loaded, leaving room for sounds in later scenes.
 
@@ -68,17 +74,17 @@ Open the [GitHub releases page](https://github.com/linkssy2/Condemned-2-Bloodsho
 
 | Package | Use |
 | --- | --- |
-| **Condemned2-BloodierEdition-0.4.7-Windows.zip** | Windows launcher, runtime, and bundled setup tools. |
-| **Condemned2-BloodierEdition-0.4.7-Linux-experimental.tar.gz** | Experimental native Linux launcher and runtime. |
-| **Condemned2-BloodierEdition-0.4.7-Source.zip** | Project source, the patched SDK, build instructions, and tests. For development. |
+| **Condemned2-BloodierEdition-0.4.8-Windows.zip** | Windows launcher, runtime, and bundled setup tools. |
+| **Condemned2-BloodierEdition-0.4.8-Linux-experimental.tar.gz** | Experimental native Linux launcher and runtime. |
+| **Condemned2-BloodierEdition-0.4.8-Source.zip** | Project source, the patched SDK, build instructions, and tests. For development. |
 
 The package set includes **SHA256SUMS.txt** for checking downloads. The source ZIP is not a playable installation. The releases page lists published builds; locally prepared packages are not offered by **Check for updates**.
 
 ## Getting started
 
-From 0.4.6, use **Check for updates → Install update** once 0.4.7 is published. Public 0.4.1 requires a manual upgrade.
+From 0.4.7, use **Check for updates → Install update** once 0.4.8 is published. Public 0.4.1 requires a manual upgrade.
 
-The steps below are for a **first installation**. To apply a 0.4.7 package manually, close the game and launcher, back up saves/settings, and merge the matching platform package's **contents into the same folder**, replacing matching package files. Keep **assets**, installation state, saves and settings; do not nest the archive's versioned folder or delete the existing installation. Open the updated launcher and choose **Prepare game**. See the [full upgrade steps](docs/INSTALL.md#upgrading-to-047).
+The steps below are for a **first installation**. To apply a 0.4.8 package manually, close the game and launcher, back up saves/settings, and merge the matching platform package's **contents into the same folder**, replacing matching package files. Keep **assets**, installation state, saves and settings; do not nest the archive's versioned folder or delete the existing installation. Open the updated launcher and choose **Prepare game**. See the [full upgrade steps](docs/INSTALL.md#upgrading-to-048).
 
 ### Windows
 
@@ -106,8 +112,8 @@ The package includes presentation artwork, fonts, and icons. It does **not** inc
 
 | Platform | Status |
 | --- | --- |
-| Windows 10/11 x64 | Primary 0.4.7 target; Direct3D 12 default, Direct3D 11 and Vulkan options |
-| Native Linux x86-64 | Experimental 0.4.7 build; separate native package |
+| Windows 10/11 x64 | Primary 0.4.8 target; Direct3D 12 default, Direct3D 11 and Vulkan options |
+| Native Linux x86-64 | Experimental 0.4.8 build; separate native package |
 | Steam Deck | Not yet validated on the device |
 
 The native Linux build uses SDL, FAudio and Vulkan through vkd3d. In a Preston Hotel test under WSL, the flashlight shadow setting worked at 720p on Mesa 25.2.8 software Vulkan. Mesa 23.2.1 showed a translucent hand and bright sleeve. Hardware Vulkan gameplay, Linux multiplayer, HDR, physical controllers and Steam Deck support remain unverified. Read the [Linux status and requirements](linux/README.md).

@@ -45,8 +45,6 @@ constexpr uint32_t kVtableBytes = 0x80;
 constexpr uint32_t kOk = 0;
 constexpr uint32_t kFail = 0x80004005;        // E_FAIL
 constexpr uint32_t kInvalidArg = 0x80070057;  // E_INVALIDARG
-constexpr uint32_t kQueueMin = 3;              // host buffers of a frame kept queued, grown on a starve
-constexpr uint32_t kQueueMax = 10;
 constexpr uint32_t kXmaPacketBytes = audio::XmaDecoder::kPacketBytes;
 constexpr uint32_t kXmaPacketsPerFrame = 16;  // a working stream needs one or two
 constexpr uint8_t kReverbEffect = 3;  // the id of the library's reverb in its effect table
@@ -830,7 +828,6 @@ void StartMixer() {
         audio::OpenOutput();
         static_assert(kMasterChannels == audio::kChannels);
         std::vector<float> frame(size_t(kFrame) * kMasterChannels);
-        uint32_t target = kQueueMin;
         AudioGlitchTrace glitch;
         AudioGraphTrace graph_trace(AudioGraphTrace::Now());uint64_t graph_block=0;
         const bool trace_graph=AudioGraphTrace::Enabled();
@@ -840,15 +837,15 @@ void StartMixer() {
         for (;;) {
             const bool graph_active=trace_graph&&graph_trace.Active(AudioGraphTrace::Now());
             if(trace_graph&&!graph_active)g_graph_active.store(false,std::memory_order_relaxed);
-            uint32_t queued = audio::QueuedBuffers(); // also retries an unavailable output
-            const bool output_ready = audio::GetOutputStatus().ready;
+            uint32_t target;
+            const uint32_t queued = audio::QueuedBuffers(&target); // also retries an unavailable output
+            const bool output_ready = target != 0;
             if (trace_glitch && glitch.Active()) {
                 glitch.Expire(AudioGlitchTrace::Now());
                 if (!glitch.Active()) g_glitch_active.store(false, std::memory_order_relaxed);
             }
             if (output_ready) {
                 deadline = std::chrono::steady_clock::now();
-                if (queued == 0 && target < kQueueMax) target++;
                 if (queued >= target) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
                     continue;

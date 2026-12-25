@@ -2,10 +2,15 @@
 #include "gpu/compiler.h"
 #include "gpu/spot_shadow.h"
 #include "core/log.h"
+#include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <future>
+#include <thread>
 
 namespace app { std::filesystem::path ExeDir() { return std::filesystem::current_path()/"out/tests/shader-targets"; } }
 namespace logx { void Write(Level, const char* text, ...) {
@@ -14,7 +19,45 @@ namespace logx { void Write(Level, const char* text, ...) {
 static void Check(bool ok, const char* why) {
     if(!ok) { std::fprintf(stderr,"FAIL: %s\n",why); std::exit(1); }
 }
+static void CheckBuildWorkers() {
+    using namespace std::chrono_literals;
+    const int workers = std::clamp(int(std::thread::hardware_concurrency()) - 3, 1, 4);
+    std::promise<void> busy, unblock, pipeline, release_one, ordered;
+    auto single = release_one.get_future();
+    auto gate = unblock.get_future().share();
+    std::atomic<int> entered = 0, finished = 0;
+    for (int i = 0; i < workers; ++i) {
+        gpu::Post([&, i] {
+            if (++entered == workers) busy.set_value();
+            if (i == 0) single.wait();
+            else gate.wait();
+            ++finished;
+        });
+    }
+    Check(busy.get_future().wait_for(5s) == std::future_status::ready, "shader workers started");
+    gpu::PostPipeline([&] { pipeline.set_value(); });
+    Check(pipeline.get_future().wait_for(5s) == std::future_status::ready, "pipeline runs while shaders are busy");
+    // Release one worker to make dispatch order observable without racing other workers.
+    gpu::ShaderDemand demand[3]{};
+    std::vector<int> order;
+    for (int i = 0; i < 3; ++i) {
+        gpu::PostShader([&, i] {
+            order.push_back(i);
+            if (order.size() == 3) ordered.set_value();
+        }, demand[i]);
+    }
+    gpu::RequestShader(demand[1]);
+    release_one.set_value();
+    Check(ordered.get_future().wait_for(5s) == std::future_status::ready, "pending shaders finished");
+    Check(order == std::vector<int>{1, 2, 0}, "new draw reprioritizes queued variant");
+    unblock.set_value();
+    for (int i = 0; i < 64; ++i) gpu::PostPipeline([&] { ++finished; });
+    gpu::WaitForBuilds();
+    Check(finished == workers + 64, "every outstanding build completed before renderer teardown");
+}
+
 int main() {
+    CheckBuildWorkers();
     using gpu::ShaderTarget;
     const std::string hlsl="float4 main(float4 p:SV_Position):SV_Target{return float4(p.xy,0,1);}";
     std::vector<uint8_t> bytes, cached;
